@@ -76,6 +76,16 @@ The owner's rule (22 December 2026): the head unit is short of resources and has
 - The product image carries no Python at all; the product check counts each package as a finding.
 - The rule is in ivx-docs, image composition §1. Checks that run on the build machine are outside it.
 
+## The shared build machine
+
+Several agents build on one machine. On 23 December 2026 one compiler process took 23 GB, the swap filled and the load passed 500; other agents' jobs were killed.
+
+- **A build is bounded.** A compile or build started outside Bazel runs under a memory bound, so that a runaway dies alone: `systemd-run --user --scope -p MemoryMax=8G -p MemorySwapMax=0 <command>`, or `ulimit -v` in the shell that starts it. Limit the jobs as well (`-j`, Bazel's `--jobs` and `--local_ram_resources`, BitBake's thread settings).
+- **A job over its bound is a finding**, not a reason to raise the bound. Say which file and why.
+- **Shut down what you no longer use:** `bazel shutdown` in a workspace you are done with (an idle server keeps about 1 GB), a guest you started, a clean clone's servers.
+- **Check before a long build:** free memory, and free disk on `/bigdata` (say the number in your build note).
+- **Stop only your own processes.** If another agent's job is the problem, tell it on its subject.
+
 ## Things that need the owner's word
 
 Restarting or changing the shared emulator service. Flashing the bench board. Using a disk other than `/bigdata` for builds, or deleting in a tree that is not yours. Anything sent outside the organisation (an upstream patch, a new repository, a release). Landing on Nina's main branches while a test of hers is announced.
