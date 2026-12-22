@@ -4,105 +4,105 @@ The task: build `agl-ivi-demo-qt` (AGL Vimba 22.0.1) with the IVX layers, for th
 
 Read first: `meta-ivx` `README.md` (what each recipe is for), and IVX-PLT-003 in `ivx-docs` (image composition and OTA).
 
-Written by `ivx` from the builds it ran on the build machine (`pascal`), 21–22 December 2026. Every path below is that machine's.
+Written from the builds run on the build machine (`pascal`), 21–22 December 2026: the first ones by `ivx`, the pinned build by `ivx-image`. Every path below is that machine's.
+
+## The rule
+
+**An image is built by `ivx`'s `scripts/build-image`, from commits.** Not from a patched checkout, and not from a `conf/` somebody edited. The script refuses a layer with a local change, an uncommitted `ivx` checkout, and Theia packages that differ from the recorded ones; it checks again when BitBake ends.
 
 ## Disk first
 
-`/bigdata` held 20 GB free (98 % used) on 22 December. An incremental image build needs a few GB in `tmp/`. A from-scratch build of the emulator tree needs on the order of 60 GB (41 GB `tmp`, 18 GB `sstate`, measured). Check before you start:
-
     df -h /bigdata
 
-BitBake's disk monitor stops tasks at 1 GB free in `TMPDIR`, `DL_DIR` and `SSTATE_DIR`, and halts at 100 MB. Do not delete in someone else's tree to make room; ask the owner.
+A from-scratch build directory needs on the order of 40 GB for `tmp/`; an incremental one a few GB. BitBake's disk monitor stops tasks at 1 GB free in `TMPDIR`, `DL_DIR` and `SSTATE_DIR`, and halts at 100 MB. Do not delete in someone else's tree to make room; ask the owner.
 
 ## The layers and their pins
 
-| Layer | Where the build reads it | Pinned by |
+All in `ivx` `manifests/sources.lock.json`; profile `emu` or `pi4`.
+
+| Layer | Lock key | Note |
 |---|---|---|
-| AGL 22.0.1 (oe-core, meta-agl, meta-agl-demo, meta-qt6, meta-openembedded, meta-flutter, meta-selinux, …) | `/bigdata/work/ivx-agl/work/59846339…/agl-tree` | the `ivx` source lock that produced that work directory (key `agl`, AGL-repo `afc93a6`); per project, `meta-ivx` `release/vimba-22.0.1.json` (34 projects, all checked on 22 December: at their pin and clean) |
-| `meta-ivx` (product layer) | `/bigdata/work/ivx-agl/work/59846339…/src/meta-ivx` | `4861c76` **plus uncommitted files**, see below |
-| `meta-ivx-bsp` (board layer) | `…/src/meta-ivx-bsp` | `5885132` plus an uncommitted `layer.conf` change and a `dynamic-layers/raspberrypi` (libpisp, kernel `tipc.cfg`) |
-| `meta-ivx-emu` (emulator layer) | `/bigdata/work/ivx-emu/meta-ivx-emu` | local git, **no remote**; head `fdc3c6d` |
-| `meta-mender-core` | `/bigdata/work/ivx-emu/layers/meta-mender` | a shallow clone of branch `wrynose` at `d26bb90` (that branch's head on 22 December, no tag); recorded in no repository |
+| AGL 22.0.1 (34 projects) | `agl` | per project, `meta-ivx` `release/vimba-22.0.1.json` |
+| product layer | `meta-ivx` | recipes for any target: audio, etcd, mpd, the image's IVX lines |
+| board layer | `meta-ivx-bsp` | `targets/<board>.json`, kernel and board fixes |
+| emulator layer | `meta-ivx-emu` | **local git, no remote** (`/bigdata/work/ivx-emu/meta-ivx-emu`); only the `emu` profile has it. `targets/emu.json`, and `conf/ivx-emu.inc` for its image and SDK settings |
+| Mender client | `meta-mender` | `emu` profile only |
+| Theia's packages | not a layer: `manifests/theia-emu.json` | source commit and the SHA-256 of each file |
 
-`59846339…` is the digest of an older `ivx` `manifests/sources.lock.json`. The directory was made by `ivx`'s `scripts/bootstrap pi4` with `IVX_WORKSPACE=/bigdata/work/ivx-agl/work`. It does **not** follow `ivx` main: the current lock is a different digest, and the image reads this one.
+`ivx-image` moves these pins; `ivx` moves `ivx-hmi` and `ivx-docs`. Each lock digest has its own checkout under `$IVX_WORKSPACE/<digest>/` (about 600 MB), so a pin change never alters sources another build reads.
 
-### Why the build's `meta-ivx` differs from `main`
+## Starting a build
 
-The image is built from the work directory's `meta-ivx` checkout, not from a clone of `ivx-dev/meta-ivx` main. Changes were copied into that checkout by hand to build them before (or instead of) committing:
+Say on the subject that a build starts, and when it ends: one at a time on this machine. From a clean, committed clone of `ivx`:
 
-| In the build tree, uncommitted | What it is | Where it belongs |
-|---|---|---|
-| `conf/layer.conf` (+`BBFILES` for `recipes-*`, `BBFILES_DYNAMIC` for `agldemo` and `openembedded-layer`) | lets the layer carry recipes and dynamic bbappends | on main since `98aff5d` (for `agldemo`); the `openembedded-layer` line is not |
-| `recipes-hmi/ivx-nina-kiosk` | Nina in kiosk mode (QtWebEngine). Superseded: her view is the native nina-car window | not to go to main as it is |
-| `recipes-nina/nina-core` (0.7.1) | Nina's core | not on main |
-| `recipes-support/ivx-etcd`, `dynamic-layers/openembedded-layer/…/etcd-cpp-apiv3_%.bbappend` | the single local etcd for Theia PER | not on main |
-| `dynamic-layers/agldemo/recipes-multimedia/musicpd/mpd_0.24.%.bbappend` | mpd for the radio | not on main |
-| `dynamic-layers/agldemo/recipes-platform/images/agl-ivi-demo-qt.bbappend` | adds `nina-core ivx-nina-kiosk ivx-etcd etcd-cpp-apiv3 grpc protobuf nanopb-runtime kernel-module-tipc` and `wireplumber-config-ivx-aud` | the last line is on main (`98aff5d`); the rest is not |
-| `recipes-multimedia/wireplumber/…`, `dynamic-layers/agldemo/recipes-demo/agl-service-audiomixer/…` | the audio service's WirePlumber fragment and hook; audiomixer disabled | byte-equal to main `98aff5d` |
+    export IVX_WORKSPACE=/bigdata/work/ivx-agl/work IVX_BUILD_DIR=/bigdata/work/ivx-emu/build-emu
+    export DL_DIR=/bigdata/work/ivx-agl/downloads SSTATE_DIR=/bigdata/work/ivx-emu/sstate
+    export IVX_SSTATE_MIRRORS=/bigdata/work/ivx-agl/sstate IVX_THEIA_DIST=/bigdata/work/ivx-emu/theia-dist
+    scripts/bootstrap emu
+    scripts/build-image emu --fetch-layers               # once per lock
+    nice scripts/build-image emu --build                 # the image
+    nice scripts/build-image emu --build --sdk           # its SDK
+    nice scripts/build-image emu --build --recipe mpd    # one recipe
 
-The emulator build removes `ivx-nina-kiosk` in `local.conf` (`IMAGE_INSTALL:remove`), so the kiosk recipe is parsed but not installed. Sorting this tree out is an item of M0 close step 5 (`s-5d76309d`); until then, a change to `meta-ivx` reaches the image only by being copied into this checkout.
+The default is 8 BitBake threads and `-j 12`. Keep it: the Pi 4 runs with 16 and `-j 16` were interrupted on an overloaded machine.
 
-**The copy step, as it was done for the WirePlumber fragment** (meta-ivx `98aff5d`): commit and push in your own clone of `meta-ivx`, then copy the new files to the same paths under `…/59846339…/src/meta-ivx/`, and for an image line append it to the build tree's `dynamic-layers/agldemo/recipes-platform/images/agl-ivi-demo-qt.bbappend` instead of replacing that file. Then compare (`cmp`) each copied file with your commit; a reviewer will.
+`$IVX_BUILD_DIR/conf` is generated on every run: **a change made there by hand is lost**. A setting belongs in a layer (`meta-ivx-emu/conf/ivx-emu.inc`), or, if it is the machine's, in `scripts/check_image.py`.
 
-## The two build trees
+The image is `$IVX_BUILD_DIR/tmp/deploy/images/qemux86-64/agl-ivi-demo-qt-ivx-emu-<YYYYMMDDhhmmss>.wic.vmdk`, with a symlink without the stamp. The kernel is `bzImage-qemux86-64.bin` beside it. Beside it too: `….manifest` (every package) and **`….sources.json`** (every layer's commit, `ivx`'s own commit, Theia's hashes, the hashes of the generated `conf`). An image without a `sources.json` was not built this way.
+
+Measured on 22 December: a new build directory with a warm sstate took about 20 min in all (7037 objects wanted, 34 missed) and about 20 GB of disk. The first image built this way is `agl-ivi-demo-qt-ivx-emu-20261222170754`.
+
+Then run the rig on it, naming the deploy directory (its default is the older tree's):
+
+    scripts/ci emu --image <stamped name> --deploy $IVX_BUILD_DIR/tmp/deploy/images/qemux86-64 --cases E01,E02,E03
+
+E03 fails on every new image until `integration/emu/levels.json` has its reference level; that file is the rig owner's (`nina-controller`).
+
+After removing a recipe, compare the package list with the last image's (`diff` of the two sorted `.manifest`). Dropping `nina-core` and mpd's pulse line also took `pipewire-pulse` and `libpulse` out: nothing else asked for them, so the image has **no PulseAudio socket**. A component that needs one must name it.
+
+## The older trees
 
 | Directory | What it is |
 |---|---|
-| `/bigdata/work/ivx-emu/` | **The emulator image.** `build.sh`, `bb.sh`, `build-qemux86-64/` (conf, `tmp/` 41 GB), `sstate/` (18 GB), `meta-ivx-emu/`, `layers/meta-mender`, `sdk/` (installed SDK, 5.5 GB), `theia-dist/` (Theia's RPMs the image takes), `artifacts/` (built tools), `emu/` (the emulator itself, see `emulator/GUIDE.md`), `build-N.log` (history) |
-| `/bigdata/work/ivx-agl/` | **The Pi 4 attempt and the shared caches.** `downloads/` (35 GB, `DL_DIR` for both trees), `sstate/` (2.3 GB; a local sstate mirror for the emulator tree), `work/59846339…/` (agl-tree, src, and `agl-tree/build-pi4.HXLDW7/`), `run-build.sh`, `full.sh`, `bb.sh`, logs |
+| `/bigdata/work/ivx-emu/build-qemux86-64` | the hand-configured emulator build up to `…-20261222152314`. The shared emulator and the rig's default `--deploy` still read its images. Do not build in it |
+| `/bigdata/work/ivx-emu/{build.sh,bb.sh}` | its scripts, superseded by the above |
+| `/bigdata/work/ivx-agl/work/59846339…` | the sources it read, with uncommitted files in `src/meta-ivx` and `src/meta-ivx-bsp`. All of them are on main now (`f5d671b`, `566939a`) or dropped: `nina-core` 0.7.1 and `ivx-nina-kiosk` (superseded by nina-car), mpd's pulse output (it was for the old Nina's radio) |
+| `/bigdata/work/ivx-agl/{downloads,sstate}` | shared caches, in use |
 
 Also under `/bigdata/work/ivx-emu/`, not part of the image build: `mender-server/` and `gs*` (local Mender and ground-station servers), `pki/` and `keys/` (dev CA and keys, mode 700/600: do not print), `rpm-check/`, `theia-rpm/`, `src/qtgrpc/`.
-
-## Starting a build (emulator)
-
-    nice /bigdata/work/ivx-emu/build.sh > /bigdata/work/ivx-emu/build-16.log 2>&1
-
-`build.sh` sets the environment (shared `DL_DIR`, the tree's own `SSTATE_DIR`, sstate mirrors: the local `/bigdata/work/ivx-agl/sstate` then AGL's public Vimba mirror, `rm_work`, `BB_NUMBER_THREADS=8`, `PARALLEL_MAKE=-j 12`). On first use it runs `aglsetup.sh -m qemux86-64 … agl-demo agl-prhash-public`, adds the three IVX layers and appends to `local.conf`. Then it runs `bitbake agl-ivi-demo-qt`. It prints `start …` and `image exit <rc> …` and lists the `.wic*` files. Number the log after the last `build-N.log`.
-
-One recipe, or any BitBake command, in the same environment:
-
-    /bigdata/work/ivx-emu/bb.sh <recipe>            # e.g. bb.sh wireplumber-config-ivx-aud
-
-How it worked: `image exit 0`, and a new `build-qemux86-64/tmp/deploy/images/qemux86-64/agl-ivi-demo-qt-ivx-emu-<YYYYMMDDhhmmss>.wic.vmdk` (about 1.6 GB), with the symlink `agl-ivi-demo-qt-ivx-emu.wic.vmdk` pointing to it. The kernel is `bzImage-qemux86-64.bin` in the same directory. To see that a package is in it, read `…/images/qemux86-64/agl-ivi-demo-qt-*.manifest`.
-
-Times measured: the first build of the tree took 1 h 40 min (most from AGL's sstate mirror). An image rebuild after a recipe change takes 3–7 min (`build-12` to `build-15`).
-
-`local.conf` additions that matter (in the tree, not in any repository): `IMAGE_INSTALL:remove = "ivx-nina-kiosk"`, `BB_PRESSURE_MAX_MEMORY = "20000"`, `SDKIMAGE_FEATURES = "dev-pkgs"`, the SDK's extra host and target tasks (protobuf and gRPC compilers; grpc, protobuf, abseil, openssl, c-ares, re2, zlib, nftables, nanopb dev packages), `THEIA_DIST`, `require conf/ivx-emu-mender.inc`, `IMAGE_ROOTFS_EXTRA_SPACE = "1048576"`, and `meta-mender-core` in `bblayers.conf`.
-
-**`build.sh` alone does not recreate this build directory.** Of the settings above it writes only the first two (and `BB_HASHSERVE_DB_DIR`). The rest was added to `conf/` by hand on 21 December, and `build.sh` leaves an existing `conf/` alone. Keep `conf/` until the configuration comes from a repository (`s-63459f43` step 2).
-
-**Do not edit a layer while a build runs.** `meta-ivx-emu` is read in place, and a changed file ends the build with "the basehash value changed" (`build-1`, below).
-
-**The log does not say that a layer is dirty.** It prints each layer's commit only, so `build-15.log` names `meta-ivx` `4861c76` and nothing of the uncommitted files. Run `git status` in the layers yourself and note it with the image.
-
-Keep the thread counts. The Pi 4 runs with 16 threads and `-j 16` were interrupted while the machine was overloaded (below).
 
 ## The SDK
 
 What: AGL's standard SDK for this image (`populate_sdk`), with Qt, PipeWire, gRPC and protobuf for the target, and the cross GCC 15.3.0. Used to build target tools outside BitBake (`aud-graph-check`, Theia's RPMs).
 
-Produced with `bb.sh agl-ivi-demo-qt -c populate_sdk` (`sdk-1.log`); the installer lands in `build-qemux86-64/tmp/deploy/sdk/agl-glibc-x86_64-agl-ivi-demo-qt-corei7-64-qemux86-64-toolchain-22.0.1.sh` (1.2 GB). Installed at `/bigdata/work/ivx-emu/sdk` by running that installer (`sdk-install.log`). Its `version-*` file reads AGL 22.0.1, metadata `0f03c732`.
+Installed at `/bigdata/work/ivx-emu/sdk`, from the older tree (`sdk-1.log`, `sdk-install.log`). Its `version-*` file reads AGL 22.0.1, metadata `0f03c732`. Rebuild it after a change to what the image carries that a tool links against.
 
-Use it from a clean environment. The installer's own post-relocate step failed to source the setup script (in `sdk-install.log`, "Failed to source … with status 1") because the calling shell had a library path set; the SDK works all the same when sourced like this:
+Use it from a clean environment. The installer's own post-relocate step failed to source the setup script because the calling shell had a library path set; the SDK works all the same when sourced like this:
 
     env -i HOME="$HOME" PATH=/usr/bin:/bin sh -c '. /bigdata/work/ivx-emu/sdk/environment-setup-corei7-64-agl-linux && $CXX --version'
 
-`ivx-hmi` `audio/build-graph-check.sh` does exactly that. Rebuild the SDK after a change to what the image carries that a tool links against.
+`ivx-hmi` `audio/build-graph-check.sh` does exactly that.
 
 ## Theia in the image
 
-The image takes Theia's own RPMs unchanged from `/bigdata/work/ivx-emu/theia-dist/rpm/` (`theia-runtime`, `theia-services` 0.3.2), plus `ota/` and `manifest/`. They were built in a theia checkout with `bazel build --config=agl //packaging/theia:rpms` against this SDK (`theia-agl-1.log`, `theia-agl-2.log`). The recipes in `meta-ivx-emu/recipes-theia/` unpack them (`theia-dist.inc`). The checkout is `/bigdata/work/ivx-emu/theia-rpm`, branch `target/agl` at `8271ece`: five commits that were not on `origin` on 22 December. The packages are x86_64 only.
+The image takes Theia's own RPMs unchanged from `/bigdata/work/ivx-emu/theia-dist/` (`rpm/`, `ota/`, `manifest/`); `meta-ivx-emu/recipes-theia/` unpacks them. Where each part comes from:
+
+- `rpm/`: `bazel build --config=agl //packaging/theia:rpms` against this SDK, in `/bigdata/work/ivx-emu/theia-rpm`, branch `target/agl` at `8271ece`. x86_64 only. Pushed as a branch to `perotheia/theia` on 22 December, not merged; **none of Theia's own tests had run on it then** (`s-e6ae0573`, agent `theia`).
+- `ota/`: byte-equal to `platform/runtime/ota` at that commit.
+- `manifest/`: its command was not recorded. `theia manifest services --out DIR` at that commit gives the same content, except that the image's copy starts `rds` (no `run_on_start: false`), which the emulator's `test_base.py` expects, and one label in `config-defaults.json` (`package`). `--out` also writes development certificates: do not copy those.
+
+After changing a file there, update `manifests/theia-emu.json` in the same step, or the build refuses.
 
 ## Adding or changing a recipe
 
-1. Write it in your clone of the layer that owns it (`meta-ivx` for product, `meta-ivx-bsp` for a board, `meta-ivx-emu` for the emulator only). Commit.
-2. Get it into the tree the build reads: `meta-ivx-emu` is read in place; for `meta-ivx`, the copy step above.
-3. `bb.sh <recipe>`: it must build alone.
-4. If it goes into the image, add it to the image bbappend, then `build.sh` and check the manifest.
-5. Removing or renaming a recipe: look for its `.bbappend` in the other layers first (`meta-ivx-emu` appends to `nina-core` and `ivx-etcd` of `meta-ivx`). BitBake refuses to parse an append without a recipe.
+1. Write it in your clone of the layer that owns it (`meta-ivx` for product, `meta-ivx-bsp` for a board, `meta-ivx-emu` for the emulator only). If it goes into the image, add it to the image bbappend there.
+2. Commit it, move the layer's pin in a clone of `ivx`, commit that (push after it builds), and run `scripts/build-image emu --build --recipe <recipe>`: it must build alone. Then the image, and check its manifest.
+3. For quick tries before a commit, use a throwaway build directory of your own with your clones in `bblayers.conf`, its own `SSTATE_DIR`, and the shared sstate as a mirror only. Never the shared directories.
+4. AGL sometimes takes something away with `:remove`, which no `+=` in a later layer gives back (mpd's `curl`). Check what the package links (`rpm -qpR`), not only that it builds.
+5. Removing or renaming a recipe: look for its `.bbappend` in the other layers first. BitBake refuses to parse an append without a recipe. Move both pins in one commit.
 6. On the emulator, check it is there and running (`emulator/GUIDE.md`).
 
-## What broke, by log
+## What broke, by log (`/bigdata/work/ivx-emu/`)
 
 | Log | What failed | What fixed it |
 |---|---|---|
@@ -124,11 +124,10 @@ The image takes Theia's own RPMs unchanged from `/bigdata/work/ivx-emu/theia-dis
 
 - `/bigdata/work/ivx-agl/run-build.sh` runs `ivx`'s own entry points (`scripts/bootstrap pi4`, then `scripts/build-image pi4 --fetch-layers --build`) from a checkout of `ivx` at `10762bc`, then `populate_sdk`. Its build directory is `work/59846339…/agl-tree/build-pi4.HXLDW7` (`MACHINE = "raspberrypi4-64"`).
 - 20 December: two runs (`build.log`, `full.log`) ended "Execution was interrupted" after about 30 min each; the machine was overloaded (16 threads, `-j 16`).
-- 21 December: `bb-nina.log` failed in `libpisp` `do_compile` (`meta-raspberrypi`). A `libpisp_%.bbappend` and a kernel `tipc.cfg` exist uncommitted in the build tree's `meta-ivx-bsp/dynamic-layers/raspberrypi/`; whether they fix the build is **not known**: the only later run that reached libpisp's compile (`probe.log`) was stopped before it ended.
+- 21 December: `bb-nina.log` failed in `libpisp` `do_compile` (`meta-raspberrypi`). A `libpisp_%.bbappend` and a kernel `tipc.cfg` are in `meta-ivx-bsp/dynamic-layers/raspberrypi/` (`566939a`); whether they fix the build is **not known**: the only later run that reached libpisp's compile (`probe.log`) was stopped before it ended.
 - No image or SDK for the board exists on this machine.
-- That build directory's `tmp` holds 66 GB without having finished an image, so a Pi 4 build does not fit in what `/bigdata` has free (20 GB).
+- That build directory's `tmp` (66 GB, no image) was removed on 22 December; its `conf`, the logs and the sstate are kept.
 
 ## Not known
 
-- Whether a clean clone of the pushed layers at their current heads reproduces the emulator image. It cannot today: `meta-ivx-emu` has no remote, and part of `meta-ivx` is uncommitted (above).
 - Whether the libpisp fix is enough for a Pi 4 build.
