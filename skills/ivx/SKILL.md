@@ -18,7 +18,7 @@ repeat the design; it says how the work is done.
 | **Working here** | | |
 | the working rules: commit to main, subjects and work packages, who owns which repository and directory, what a report and a gate are, evidence labels | `workflow/GUIDE.md` | ivx-controller |
 | **Building** | | |
-| build and test ivx-hmi and ivx with Bazel: the entry points (`scripts/bazel`, `scripts/ci`), the Qt 6.12 toolchain, the hosted runs, artifacts, what breaks | `build-bazel/GUIDE.md` | ivx, *not written* |
+| build and test ivx-hmi and ivx with Bazel: the entry points (`scripts/bazel`, `scripts/ci`), the Qt 6.12 toolchain, the hosted runs, artifacts, what breaks | `build-bazel/GUIDE.md` | ivx |
 | build the AGL image with Yocto: the layers and their pins, the build trees on the build machine, starting a build and how long it takes, the SDK, adding a recipe, what breaks | `build-yocto/GUIDE.md` | ivx |
 | **Running** | | |
 | the emulator: what it is made of, starting and stopping a guest, reaching it, the shared service and what may not be touched, the speaker capture, reading the guest's units and logs | `emulator/GUIDE.md` | ivx |
