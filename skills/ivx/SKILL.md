@@ -22,7 +22,7 @@ repeat the design; it says how the work is done.
 | build the AGL image with Yocto: the layers and their pins, the build trees on the build machine, starting a build and how long it takes, the SDK, adding a recipe, what breaks | `build-yocto/GUIDE.md` | ivx |
 | **Running** | | |
 | the emulator: what it is made of, starting and stopping a guest, reaching it, the shared service and what may not be touched, the speaker capture, reading the guest's units and logs | `emulator/GUIDE.md` | ivx |
-| the emulator test rig (`ivx` `integration/emu/`): its cases, running one, reading its evidence, adding a case | `emu-rig/GUIDE.md` | nina-controller, *not written* |
+| the emulator test rig (`ivx` `integration/emu/`): its cases, running one, reading its evidence, adding a case | `emu-rig/GUIDE.md` | nina-controller |
 | the bench board (Raspberry Pi 4): reaching it, what is on it, the display slice, flashing | `board-pi4/GUIDE.md` | ivx-image, *not written* |
 | **Subsystems** | | |
 | audio on a target: PipeWire and WirePlumber as AGL ships them, what the audio service writes and what it never writes, the WirePlumber fragment, `aud-graph-check`, reading a `pw-dump` | `audio-graph/GUIDE.md` | ivx |
