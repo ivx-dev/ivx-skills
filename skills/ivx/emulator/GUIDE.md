@@ -70,12 +70,12 @@ for _ in range(240):
     if vm.ssh_ready():
         break
     time.sleep(1)
-time.sleep(20)            # PipeWire and WirePlumber come up after ssh
-rc, out, err = vm.exec("systemctl is-active pipewire wireplumber", timeout=60)
+time.sleep(20)            # P07 waited this long for PipeWire and WirePlumber
+rc, out, err = vm.exec("systemctl is-active pipewire wireplumber@audio wireplumber@policy", timeout=60)
 vm.stop()
 ```
 
-- Pick ports nobody uses: the shared instance has 2222, 4011–4014, 14014, 15555, 17700; P07 used ssh 2232 and flexgw 4093. `forwards={}` and `dial_ports={}` leave out the forwards and dials.
+- Pick ports nobody uses: the shared instance has 2222, 4011–4014, 14014, 15555, 17700; P07 used ssh 2232 and flexgw 4093. The test rig takes ssh 2240+N and flexgw 4090+N for its slot N, so stay out of those ranges (ssh 2262 and flexgw 4192 were free and worked). `forwards={}` and `dial_ports={}` leave out the forwards and dials.
 - `display="none"` needs `gpu="virtio-vga"` (the GL device needs a display).
 - The run directory is about 6 MB after a boot: the overlay holds only the guest's writes. Delete it when you are done with it.
 - `qemu.log` then says "Unable to connect character device flexgw: … Connection refused": nothing listens on the flexgw port without the service. It is harmless; the guest boots.
@@ -95,10 +95,10 @@ Copy files with `scp -P <ssh_port>` and the same `-o` options. Do not depend on 
 
     systemctl --no-pager --plain list-units 'pipewire*' 'wireplumber*'
     systemctl is-enabled agl-service-audiomixer; systemctl is-active agl-service-audiomixer
-    journalctl -b --no-pager -u <unit>      # not run by ivx in this form
+    journalctl -b --no-pager -u <unit>
     cat /proc/asound/cards
 
-The guest's console output is `<run_dir>/serial.log` on the host; QEMU's own is `<run_dir>/qemu.log`. Read unit names from the guest; do not assume them.
+The guest's console output is `<run_dir>/serial.log` on the host; QEMU's own is `<run_dir>/qemu.log`. Read unit names from the guest; do not assume them. The plain `wireplumber.service` is **masked** and reads `inactive` on a healthy guest: AGL runs `wireplumber@audio`, `@bluetooth`, `@policy` and `@video-capture`. `mpd.service` is inactive until something connects to `mpd.socket`.
 
 ## The speaker: HDA line out to a WAV
 
@@ -108,7 +108,7 @@ The guest's console output is `<run_dir>/serial.log` on the host; QEMU's own is 
 
 The guest sees one HDA card. With the image's WirePlumber, its default sink is `alsa_output.pci-0000_00_03.0.analog-stereo`. Everything the guest plays to it is written to `speaker.wav` on the host, so levels can be measured outside the guest. Read it after `vm.stop()`: that is how it was read for P07, after QEMU closed the file. `audio="none"` leaves the card out. The shared instance runs an older `vm.py` without the card, until its service is restarted (owner's word).
 
-For measuring in the guest instead, `pipewire-tools` is in the image (`pw-dump`, `pw-cli`, `pw-record`; `pw-cat` is not installed). See `audio-graph/GUIDE.md`.
+For measuring in the guest instead, `pipewire-tools` is in the image: `pw-dump` and `pw-cli` are there, `pw-cat`, `pw-play` and `pw-record` are not. Set `PIPEWIRE_RUNTIME_DIR=/run/pipewire` for them. See `audio-graph/GUIDE.md`.
 
 ## Display
 
@@ -116,6 +116,6 @@ The shared instance shows the guest in a GTK window at 1280×400@60 (`Virtual-1`
 
 ## Slow, flaky, not known
 
-- Boot to ssh: well under the 240 s the loop allows. P07 waited 20 s more for the audio session. Not timed precisely.
+- Boot to ssh: 5.6 s after QEMU's start, `wireplumber@audio` active 0.3 s later (one headless boot of image `…-20261222152314`, 22 December, machine lightly loaded). The 240 s and the extra 20 s above are generous.
 - The tests in `emu/tests` were last run on 21 December, against the shared service. Their state on the current image is **not known**.
 - Snapshots, `Vm.reset()` and the panel's VM page: not used by `ivx` beyond the panel's first tests.
