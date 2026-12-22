@@ -55,7 +55,7 @@ A test that drives two channels at once (a socket and a stdin) needs a control w
 
 | What you see | Why | Do |
 |---|---|---|
-| CMake: `Imported target "Qt6::Core" includes non-existent path …/include/QtCore` | `/bin` comes before `/usr/bin` in your PATH, or is where CMake looked first: it finds Qt through the sysroot's `lib` link | `export PATH=/usr/bin` before the SDK's script, and a new build folder |
+| CMake: `Imported target "Qt6::Core" includes non-existent path …/include/QtCore` | CMake found Qt through the sysroot's `lib` link instead of `usr/lib`; seen with a long PATH of the build machine, gone with `/usr/bin` alone | `export PATH=/usr/bin` before the SDK's script, and a new build folder |
 | the SDK build works, but `Qt6_DIR` is in the SDK's own (`x86_64-aglsdk-linux`) sysroot | the folder's first configure ran without the SDK's script; the toolchain file is read only then | a new build folder |
 | `ivx-plugin`: `cannot read platform.yaml` | the image does not say it allows installing | a development image; `/etc/ivx/platform.yaml` is the image's |
 | refused: `view.library belongs to another plugin` | the library's metadata names another plugin | `{"plugin": NAME}` must be the manifest's name |
