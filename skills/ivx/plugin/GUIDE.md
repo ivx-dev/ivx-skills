@@ -44,6 +44,9 @@ A test that drives two channels at once (a socket and a stdin) needs a control w
 | refused: `view.library belongs to another plugin` | the library's metadata names another plugin | `{"plugin": NAME}` must be the manifest's name |
 | refused: `needs audio-focus/1, which this device does not offer` | the System UI runs without the audio service | `IVX_AUDIO_BACKEND=service` |
 | failed: `No module named "X.View" found` | the library has no `qmldir` under `/qt/qml/X/View/` | check the resource prefix; one `qt_add_resources` name per library |
+| the view shows the state it read first and never changes, though calls are answered | the events are not `{"kind", "data"}` with the whole state as `data` | `data: {"kind":"radio_state","data":{...}}`, as `nina-plugin-host` sends it |
+| the radio is `stopped` after a prompt that paused it | the module reported the intent `paused` on the service's own pause: that means the person paused, and `resume` is false | report `paused` only for the person |
+| a press after the host's restart does nothing for up to 5 s | the System UI tries again at 0.25 s, doubling to 5 s; the view is marked as old until then | wait; before `ivx-hmi` `d3a543b` a host away for more than 8 s was never found again |
 | the view stays at `connecting`, then `away`, though the host runs | the host sends the headers of `/ui/events` only with the first event | the host must flush them at once |
 | the card is not on Home | its region has no free slot: `media` has one, and the lowest `order` gets it | another region, or a lower `order` |
 | the port answers `Refused`, `UnknownApp` | the process is not in `nina-plugin@NAME.service`, or the service refused the plugin when it started | the service's stderr says `not used: plugin NAME: why` |

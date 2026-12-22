@@ -36,6 +36,8 @@ AUD writes, through `audio/PipeWire.cpp`:
 - `Props.volume` (the duck gain) and `Props.mute` on application streams (`Stream/Output/Audio` without a link group);
 - `Props.volume` and `Props.mute` on the master: the default sink.
 
+On a sound device's sink the mute is written with `Props.softMute` (`ivx-hmi` `af875cf`). The device gives its node the whole volume as `channelVolumes` and the part left for software as `softVolumes`; a write of `mute` alone makes PipeWire 1.6.8 apply `channelVolumes` instead, and the device's volume counts twice from then on. Measured on the recorded card: after mute and unmute ×0.058 instead of ×0.900. `wpctl` and `pw-dump` show nothing of it: only the recorded sound does.
+
 It **never writes `channelVolumes`**: that is the application's own volume. PipeWire multiplies them, so a stream at its own 0.5 ducked by AUD to 0.25 plays at 0.125 of the reference (measured: ×0.126 on the sink monitor, ×0.125 in QEMU's WAV). Writing `channelVolumes` would overwrite what the user or the app set.
 
 It **never writes the plumbing**: no loopback, filter chain or other node with `node.link-group`. The first image run muted all eight loopbacks and the EQ as unbound streams, and nothing was audible. That is why `PipeWire.cpp` treats a link-group node as plumbing: never a stream, and never the master unless it is the named default. A host test (`PW-…` in `audio/pipewire_test.cpp`) and a mutation keep it so.
@@ -150,7 +152,7 @@ IVX-AUD §19.5. Measured on the emulator image `20261222152314` with `aud-graph-
 
 | The stream's client | Enforced | While it writes | 1 s after it stops | AUD reports degraded |
 |---|---|---|---|---|
-| 1. raises its `channelVolumes` to 4.0 while ducked | ×0.250 | ×1.000 | ×1.000 | **no** |
+| 1. raises its `channelVolumes` to 4.0 while ducked | ×0.250 | ×1.000 | ×1.000 | yes, from `ivx-hmi` `f28bd94` |
 | 2. without focus, writes its mute back every 100 ms | ×0.000 | ×1.000 | ×1.000 | yes |
 | 3. ducked, writes its `Props.volume` back every 100 ms | ×0.250 | ×1.000 | ×1.000 | yes |
 
@@ -171,9 +173,22 @@ So AUD's writes on an application's own stream bind only a client that lets them
 - `pw-dump` run as the user in question lists its permissions on every object. `pw-cli` as root took the ordinary socket: set `PIPEWIRE_REMOTE`, or a refused write looks like one that had no effect.
 - Not measured: finer permissions than `rx`, refusing `target.object` in WirePlumber, who relinks after a destroyed link.
 
+- The restriction is three pieces that go in together: a `pipewire.conf.d` fragment (`access.socket`), a `wireplumber.conf.d` fragment (`access.rules`), and `Environment=PIPEWIRE_REMOTE=pipewire-0-manager` in `ivx-audiod.service`. Without the third the service stays active and its writes are refused. `aud-graph-check` needs the same variable then, and user `pipewire` or root.
+- `aud-access-check` tries the first three rows from inside the guest and undoes what it did: run it as the user in question, `--stream NODE.NAME`; exit 0 all refused, 1 one was done, 2 not measured. `--list` prints every stream and sink with volume, mute and own volume.
+
     PIPEWIRE_RUNTIME_DIR=/run/pipewire ./aud-graph-check --own-client --out DIR   # DIR must exist; exit 0 = all three measured
 
 A late hook mute after AUD's unmute is undone once and degrades nothing: a host test in `//audio:policy_test`.
+
+## Levels and failures with real clients
+
+Clients of the audio service in a guest: `ivx-audiod-client` (`ivx-hmi` `audiod/`) in a transient unit named `nina-plugin@NAME.service`, with an installed manifest and an entry in `/etc/ivx/services.d`. It sends the requests given as arguments and prints every packet; no Python in the guest.
+
+    systemd-run --unit=nina-plugin@navi -p User=agl-driver ivx-audiod-client --for 14 \
+        '{"op":"RegisterStream","stream":"speech"}' '{"op":"RequestFocus","stream":"speech","mode":"GAIN_TRANSIENT_MAY_DUCK","durationMs":14000}'
+
+- QEMU writes the card's WAV only while the card plays. To find a phase in it, note the file's size on the host at each step (the guest fetches a URL, the host writes down the size); a step in which nothing plays has no samples, and what follows it is the next sound.
+- The image's mpd up to `20261222192532` picks its MP3 decoder by the ending `.mp3` alone. A test server that redirects `NAME.mp3` to the station's address plays it.
 
 Later, with the radio work: out-of-process clients (IVX-AUD §19.2), the System UI with the PipeWire backend on a target, and pause on a real graph.
 
@@ -184,4 +199,4 @@ Later, with the radio work: out-of-process clients (IVX-AUD §19.2), the System 
 ## Not known
 
 - How it behaves on the Raspberry Pi 4's audio (no board run).
-- Whether the System UI process, rather than `aud-graph-check`, gives the same result on a target (not run).
+- Whether AUD inside the System UI process (`IVX_AUDIO_BACKEND=pipewire`) gives the same result on a target (not run). Through `ivx-audiod` it does: duck ×0.250, two volume steps down ×0.900.
