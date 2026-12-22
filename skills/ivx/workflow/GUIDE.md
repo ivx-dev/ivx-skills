@@ -67,6 +67,15 @@ Not the owner. Inside your ground you decide, record the decision and its reason
 
 IVX is a public technology demo: its repositories are public. Before something becomes public, check it for real secrets and personal data and say what you checked.
 
+## No Python on the device
+
+The owner's rule (22 December 2026): the head unit is short of resources and has security requirements, so nothing that runs on a device or in an emulator guest is Python.
+
+- A service, tool, plugin part, installer, update helper or unit hook that IVX brings: C++ or Go.
+- A test client, probe or stand-in that a test starts inside the guest or on the board: a compiled program, best built from the real part's sources. Not a Python script, even though the development image still has AGL's Python.
+- The product image carries no Python at all; the product check counts each package as a finding.
+- The rule is in ivx-docs, image composition §1. Checks that run on the build machine are outside it.
+
 ## Things that need the owner's word
 
 Restarting or changing the shared emulator service. Flashing the bench board. Using a disk other than `/bigdata` for builds, or deleting in a tree that is not yours. Anything sent outside the organisation (an upstream patch, a new repository, a release). Landing on Nina's main branches while a test of hers is announced.
