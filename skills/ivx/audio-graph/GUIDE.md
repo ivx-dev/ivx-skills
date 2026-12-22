@@ -138,6 +138,12 @@ for o in json.load(open("during.json")):
 
 In P07's `during.json`: the radio stream at `volume 0.25`, `channelVolumes [0.5, 0.5]`; the prompt with `mute False`; every loopback, the EQ and the sink unchanged at 1.0. `pw-cat` is not in the image, despite the image bbappend's comment; `pw-record` was not checked.
 
+## aud-graph-check beside ivx-audiod
+
+The tool is a policy of its own. On an image that runs `ivx-audiod` (from `20261222192532`) the two mute and unmute the same streams: stop the service first (`systemctl stop ivx-audiod`), and start it again after.
+
+From `ivx-hmi` `b2a8284` the tool says so: `FAIL no second writer`, with the line of the other's write. Before, it took every value AUD had ever written for AUD's and passed. Measured on that image: 3 of 3 runs fail beside the service, 3 of 3 pass 9 of 9 checks without it. The line `the hook's mute, once per new stream` in the summary is expected: the session manager's hook can come after AUD's first unmute.
+
 ## Open: a stream working against AUD
 
 IVX-AUD §19.5. Measured on the emulator image `20261222152314` with `aud-graph-check --own-client` (`ivx-hmi` `d055193`), twice in one guest with the same result. Levels are on the sink's monitor, against the stream's own full level:
