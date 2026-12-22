@@ -1,0 +1,128 @@
+# Audio on a target: the graph the audio service drives
+
+The task: understand and change how the IVX audio service (AUD, `ivx-hmi` `audio/`) acts on PipeWire and WirePlumber as AGL 22.0.1 ships them, and measure it on the emulator image. Owner: `ivx-plugin` (`ivx-hmi` `audio/`). The policy itself is IVX-AUD in `ivx-docs` (§6 reference rules, §8 grant order, §19 the PipeWire backend and its measured result in §19.5). The code is described in `ivx-hmi` `audio/README.md`; this guide does not repeat it.
+
+Written by `ivx` from AUD-EXP-P07 (subject `s-7f499522`, steps 3–4), run on the emulator image `agl-ivi-demo-qt-ivx-emu-20261222152314` on 22 December 2026. Emulator evidence only: nothing here was run on the board.
+
+## The graph as AGL ships it
+
+Read from the guest (`systemctl list-units`, `wpctl status`, `pw-dump`):
+
+- **PipeWire 1.6.8, WirePlumber 0.5.14.** One system PipeWire (`pipewire.service`, sockets in `/run/pipewire`: `pipewire-0`, `pipewire-0-manager`). Clients connect with `PIPEWIRE_RUNTIME_DIR=/run/pipewire`.
+- **Four WirePlumber instances**, each its own unit and process: `wireplumber@audio`, `wireplumber@bluetooth`, `wireplumber@policy`, `wireplumber@video-capture`. Linking and the role policy run in `wireplumber@policy`; our fragment goes into its `policy` profile.
+- **Eight role loopbacks**, made by `wireplumber@policy`. Each is a pair: `input.loopback.sink.role.<role>` (an `Audio/Sink` that streams link to) and `output.loopback.sink.role.<role>` (a `Stream/Output/Audio` that plays into the real sink). Both carry `node.link-group`. A stream without a `media.role` gets `Multimedia`, and `target.object` cannot move it.
+- **An EQ filter chain** (`eq-sink`, `eq-output-stream`), also with a link group.
+- **The real sink**, on the emulator: `alsa_output.pci-0000_00_03.0.analog-stereo` ("Built-in Audio Analog Stereo", the HDA card; `priority.session` 1009, volume 0.40 after boot). It is the metadata `default.audio.sink`.
+
+AGL's role policy (`meta-agl/meta-pipewire/…/wireplumber-policy-config-agl/50-AGL-media-role-nodes.conf`), what happens to the **lower-priority** roles when a role plays:
+
+| Role | Priority | Lower-priority action |
+|---|---|---|
+| multimedia | 25 | mix |
+| speech-low | 30 | cork |
+| custom-low | 35 | cork |
+| navigation | 50 | duck |
+| speech-high | 60 | cork |
+| custom-high | 65 | cork |
+| communication | 75 | cork |
+| emergency | 99 | cork |
+
+Same priority: mix, everywhere. Without our fragment, WirePlumber itself would cork or duck streams on the loopbacks, and AUD would be a second writer on the same sound.
+
+## What AUD writes, and what it never writes
+
+AUD writes, through `audio/PipeWire.cpp`:
+
+- `Props.volume` (the duck gain) and `Props.mute` on application streams (`Stream/Output/Audio` without a link group);
+- `Props.volume` and `Props.mute` on the master: the default sink.
+
+It **never writes `channelVolumes`**: that is the application's own volume. PipeWire multiplies them, so a stream at its own 0.5 ducked by AUD to 0.25 plays at 0.125 of the reference (measured: ×0.126 on the sink monitor, ×0.125 in QEMU's WAV). Writing `channelVolumes` would overwrite what the user or the app set.
+
+It **never writes the plumbing**: no loopback, filter chain or other node with `node.link-group`. The first image run muted all eight loopbacks and the EQ as unbound streams, and nothing was audible. That is why `PipeWire.cpp` treats a link-group node as plumbing: never a stream, and never the master unless it is the named default. A host test (`PW-…` in `audio/pipewire_test.cpp`) and a mutation keep it so.
+
+A write counts only when it is read back: the backend confirms from the `Props` param that comes back, and a change nobody asked for is reported as `observed()` (a second writer). Grant order (IVX-AUD §8): the ducks and mutes are confirmed, then the new stream is unmuted, then that unmute is confirmed, and only then is the lease active. P07 measured the duck confirmed at 2.042 s and the prompt's unmute at 2.047 s.
+
+## Node identity
+
+- **`object.serial`, not the `id`.** PipeWire's global `id` (what `pw-dump` shows as `"id"` and `wpctl` lists) is reused after a node goes away. AUD, its events and `aud-graph-check`'s `events.txt` name nodes by `object.serial`. The same stream is `id 159` in a dump and `node=178` in the events. Do not compare one with the other.
+- **The pid is `pipewire.sec.pid`**, set by the PipeWire server from the socket. `application.process.id` is what the client claims, and AUD does not use it to bind a stream to a client.
+- **Unbound streams are muted.** A stream AUD cannot bind to a lease (by token and pid) stays muted.
+
+## The WirePlumber fragment and hook
+
+`meta-ivx` `recipes-multimedia/wireplumber/wireplumber-config-ivx-aud` (main `98aff5d`) installs two files:
+
+- `/etc/wireplumber/wireplumber.conf.d/60-ivx-aud.conf`:
+  - every `~loopback.sink.role.*` gets `mix` for lower and same priority, so WirePlumber takes no focus action;
+  - `node.stream.restore-props = false`, so a restored volume or mute is never a second writer (AGL's profiles are already stateless; this says it again);
+  - the hook, required in the `policy` profile.
+- `/usr/share/wireplumber/scripts/ivx/mute-new-streams.lua`: on `node-added` for `Stream/Output/Audio`, it sets `Props mute=true` unless the node has a link group or `media.role` `Loopback`. An application that plays before asking is not heard. Checked with no AUD running: a plain stream was muted within 10 ms (`aud-graph-check --hook-check`).
+
+`meta-ivx` also disables `agl-service-audiomixer` (`SYSTEMD_AUTO_ENABLE = "disable"`), the other writer on volumes. Check on the guest: `systemctl is-enabled agl-service-audiomixer` → `disabled`; `is-active` → `inactive` (exit 3).
+
+To change the fragment: edit in your clone of `meta-ivx`, copy into the build tree, rebuild the image (`build-yocto/GUIDE.md`), boot a private guest (`emulator/GUIDE.md`), run `aud-graph-check`.
+
+## `aud-graph-check`
+
+`ivx-hmi` `audio/graph_check.cpp`: the policy core and the PipeWire backend in one process on the target, with two tone streams of its own. Radio is 440 Hz, `Music`; the prompt is 880 Hz, `Navigation`. A Goertzel meter reads the default sink's monitor, a second connection watches every change, and `pw-dump` runs before, during and after. It prints a PASS line per check.
+
+Build it with the image's SDK, from a clean commit:
+
+    audio/build-graph-check.sh /bigdata/work/ivx-emu/sdk /bigdata/work/ivx-emu/artifacts
+
+This writes `/bigdata/work/ivx-emu/artifacts/ivx-hmi/<commit>/aud-graph-check` with a `.sha256` and `BUILDINFO`. It is reproducible: at `3277fcd` the sha256 was `cc913669…`, the same as the hand-built file. `//audio:graph_check` builds it on the host too (Bazel), which only shows that it compiles.
+
+On a private guest (`emulator/GUIDE.md`), copy it in and run:
+
+    scp -P <port> -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null aud-graph-check root@127.0.0.1:/tmp/aud-graph-check
+    # in the guest:
+    PIPEWIRE_RUNTIME_DIR=/run/pipewire /tmp/aud-graph-check --out /tmp/aud-p07
+    PIPEWIRE_RUNTIME_DIR=/run/pipewire /tmp/aud-graph-check --hook-check
+
+`--out DIR` leaves `events.txt` (every AUD command and graph change, by serial), `levels.csv`, `summary.txt` and `before.json`, `during.json`, `after.json` (pw-dumps). Copy them out with `scp -r`. How it passed: nine PASS lines, the same on three boots:
+
+    reference   0.4999 / 0.0115
+    own 0.5     0.2501 / 0.0056  (x0.500)
+    ducked      0.0630 / 0.5000  (x0.126)
+    restored    0.2500 / 0.0057  (x0.500)
+
+Measured from outside the guest as well: with `VmConfig.audio="wav"`, the guest's sink is QEMU's HDA card, whose output is `<run_dir>/speaker.wav` on the host. The medians there were ×0.500, ×0.125, ×0.500, and the prompt sounds only while granted.
+
+## Reading a `pw-dump`
+
+`pw-dump` (in `pipewire-tools`, in the emulator image) prints a JSON array of objects. For nodes, look at:
+
+- `info.props`: `object.serial`, `node.name`, `media.class`, `media.role`, `node.link-group`, `pipewire.sec.pid`;
+- `info.params.Props[0]`: `volume`, `mute`, `channelVolumes`.
+
+A short reader:
+
+```python
+import json
+for o in json.load(open("during.json")):
+    if o["type"].endswith("Node"):
+        p = o["info"]["props"]
+        props = (o["info"].get("params", {}).get("Props") or [{}])[0]
+        print(o["id"], p.get("object.serial"), p.get("node.name"), p.get("media.class"),
+              p.get("node.link-group"), props.get("volume"), props.get("mute"), props.get("channelVolumes"))
+```
+
+In P07's `during.json`: the radio stream at `volume 0.25`, `channelVolumes [0.5, 0.5]`; the prompt with `mute False`; every loopback, the EQ and the sink unchanged at 1.0. `pw-cat` is not in the image, despite the image bbappend's comment; `pw-record` was not checked.
+
+## Open: four fixes
+
+From the step 4 review (`s-7f499522`, recorded in IVX-AUD §19.5). Not done:
+
+1. **The stream raises its own `channelVolumes` while ducked** (to 4.0, say). Expected to cancel the duck without AUD seeing it, because AUD does not bound the multiplier.
+2. **A stream without focus writes its own mute back to false, repeatedly.** Expected to end in a degraded property, with the stream audible for the quiet period.
+3. **A ducked stream writes its own volume back to 1.0, repeatedly.** The same as 2, for the gain.
+
+   Show cases 1–3 on the image before designing a remedy. If they behave as expected, the second-writer rule needs another answer when the other writer is the stream's own client, and enforcement needs a point the client cannot write: its link, or a session-manager node in front of the sink.
+4. **Host test: a late hook mute after AUD's unmute.** Outside mute right after the grant: AUD writes the unmute once more, the lease stays active, nothing degraded.
+
+Later, with the radio work: out-of-process clients (IVX-AUD §19.2), the System UI with the PipeWire backend on a target, and pause on a real graph.
+
+## Not known
+
+- How it behaves on the Raspberry Pi 4's audio (no board run).
+- Whether the System UI process, rather than `aud-graph-check`, gives the same result on a target (not run).

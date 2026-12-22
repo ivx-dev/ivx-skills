@@ -25,6 +25,6 @@ repeat the design; it says how the work is done.
 | the emulator test rig (`ivx` `integration/emu/`): its cases, running one, reading its evidence, adding a case | `emu-rig/GUIDE.md` | nina-controller, *not written* |
 | the bench board (Raspberry Pi 4): reaching it, what is on it, the display slice, flashing | `board-pi4/GUIDE.md` | ivx-image, *not written* |
 | **Subsystems** | | |
-| audio on a target: PipeWire and WirePlumber as AGL ships them, what the audio service writes and what it never writes, the WirePlumber fragment, `aud-graph-check`, reading a `pw-dump` | `audio-graph/GUIDE.md` | ivx, *not written* |
+| audio on a target: PipeWire and WirePlumber as AGL ships them, what the audio service writes and what it never writes, the WirePlumber fragment, `aud-graph-check`, reading a `pw-dump` | `audio-graph/GUIDE.md` | ivx |
 | the contract profiles and the host SITL in `ivx`: the oracle, traces, scenarios, adding an invariant | `contracts-sitl/GUIDE.md` | ivx, *not written* |
 | an IVX plugin (Nina's `plugin.yaml` with a view and a system part): its three parts, the loader, the view's socket, packaging | `plugin/GUIDE.md` | ivx-plugin, *not written* |
