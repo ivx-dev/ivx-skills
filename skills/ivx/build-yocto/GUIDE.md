@@ -88,11 +88,11 @@ Also under `/bigdata/work/ivx-emu/`, not part of the image build: `mender-server
 
 What: AGL's standard SDK for this image (`populate_sdk`), with Qt, PipeWire, gRPC and protobuf for the target, and the cross GCC 15.3.0. Used to build target tools outside BitBake (`aud-graph-check`, Theia's RPMs).
 
-Installed at `/bigdata/work/ivx-emu/sdk-20261222`: with `qsb`, so `ivx-hmi` builds with it without workarounds. The older `/bigdata/work/ivx-emu/sdk` stays until nobody names it (Theia's RPMs below were built with it). Unset `LD_LIBRARY_PATH` first. gRPC's CMake package does not configure in it (c-ares looks for `/include`): take gRPC through pkg-config. Rebuild it after a change to what the image carries that a tool links against.
+Installed at `/bigdata/work/ivx-emu/sdk-20261223`: with `qsb`, and the generators for Protobuf and gRPC (Qt's `qtprotobufgen` and `qtgrpcgen`, `protoc-gen-nanopb`, `grpc_cpp_plugin`); a small project that uses them is in `/bigdata/work/ivx-emu/sdk-example`. `sdk-20261222` has no such generators and stays for the packages whose hash was made with it. The older `/bigdata/work/ivx-emu/sdk` stays until nobody names it (Theia's RPMs below were built with it). Unset `LD_LIBRARY_PATH` first. gRPC's CMake package does not configure in it (c-ares looks for `/include`): take gRPC through pkg-config. Rebuild it after a change to what the image carries that a tool links against.
 
 Use it from a clean environment. The installer's own post-relocate step failed to source the setup script because the calling shell had a library path set; the SDK works all the same when sourced like this:
 
-    env -i HOME="$HOME" PATH=/usr/bin:/bin sh -c '. /bigdata/work/ivx-emu/sdk-20261222/environment-setup-corei7-64-agl-linux && $CXX --version'
+    env -i HOME="$HOME" PATH=/usr/bin:/bin sh -c '. /bigdata/work/ivx-emu/sdk-20261223/environment-setup-corei7-64-agl-linux && $CXX --version'
 
 `ivx-hmi` `audio/build-graph-check.sh` does exactly that.
 
