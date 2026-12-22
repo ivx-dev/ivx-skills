@@ -148,7 +148,22 @@ IVX-AUD §19.5. Measured on the emulator image `20261222152314` with `aud-graph-
 | 2. without focus, writes its mute back every 100 ms | ×0.000 | ×1.000 | ×1.000 | yes |
 | 3. ducked, writes its `Props.volume` back every 100 ms | ×0.250 | ×1.000 | ×1.000 | yes |
 
-So AUD's writes on an application's own stream bind only a client that lets them. The remedy needs a point the client cannot write, and is queued after `ivx-audiod`. Its first step is a measurement: what WirePlumber lets an ordinary client write (another client's node, a role loopback, a link, the sink).
+So AUD's writes on an application's own stream bind only a client that lets them. The remedy needs a point the client cannot write. What an ordinary client may write was measured on image `20261222183500` (PipeWire 1.6.8, WirePlumber 0.5.14), a process of user `agl-driver` on the socket `pipewire-0`:
+
+| It writes | As shipped | With socket access and `rx` for that socket |
+|---|---|---|
+| another client's stream (mute) | done | refused |
+| a role loopback (mute) | done | refused |
+| the hardware sink (mute) | done | refused |
+| destroys another stream's link | done, one of its two channels stays unlinked | **done as well** |
+| its own stream, after the manager muted and ducked it | done | **done as well** |
+| its own stream with `target.object` set to the hardware sink | linked past the role loopback | **the same** |
+
+- As shipped every client that reaches the socket is `unrestricted`: `access.socket` is commented out in `pipewire.conf`, which leaves the legacy mode. The socket's file mode is the only gate: a user in neither `pipewire` nor root is refused.
+- `rx` was given with `access.socket = { pipewire-0 = "default", pipewire-0-manager = "unrestricted" }` in `module-access` and a WirePlumber `access.rules` entry matching `pipewire.sec.socket = "pipewire-0"` with `default_permissions = "rx"`. mpd still played. Under it a manager must use `pipewire-0-manager` (`PIPEWIRE_REMOTE`), whose file only user `pipewire` and root can open.
+- So permissions protect the sink, the loopbacks and other clients' streams. They do not take a client's own stream from it, nor keep it on its role loopback.
+- `pw-dump` run as the user in question lists its permissions on every object. `pw-cli` as root took the ordinary socket: set `PIPEWIRE_REMOTE`, or a refused write looks like one that had no effect.
+- Not measured: finer permissions than `rx`, refusing `target.object` in WirePlumber, who relinks after a destroyed link.
 
     PIPEWIRE_RUNTIME_DIR=/run/pipewire ./aud-graph-check --own-client --out DIR   # DIR must exist; exit 0 = all three measured
 
