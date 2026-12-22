@@ -99,6 +99,16 @@ The image has `root` without a password and no key (the AGL demo image's develop
 
 Copy files with `scp -P <ssh_port>` and the same `-o` options. Do not depend on there being no key: take the ssh options from the target's configuration, so a later image with a key still works.
 
+## What is on the screen
+
+From `…-20261222192532` on, IVX Home fills the 1280x400 output: `ivx-system-ui` is agl-compositor's one shell client. `ivx-shell` and AGL's `homescreen` and `launcher` are gone. A black screen with an active unit is possible, so look at `Vm.screenshot()` and not only at `systemctl`.
+
+`ivx-audiod` runs from the start and **mutes every audio stream it does not know**. A tool of your own that plays sound is silent, or fights with it over the volume; if the tool is the policy under test (`aud-graph-check`), run `systemctl stop ivx-audiod` first and start it again afterwards.
+
+## Theia's configuration service (PER) in the guest
+
+`WatchConfig` answers "watch armed", but the image has no `netgraph.json`, so PER logs the subscriber as UNRESOLVED and no change reaches anybody; no service of the image subscribes by itself. A test that needs changes delivered must be the subscriber itself. After an etcd outage the image from `…-20261222183500` on delivers again (8.7 s after etcd is back, one measurement).
+
 ## Reading units and logs
 
     systemctl --no-pager --plain list-units 'pipewire*' 'wireplumber*'
@@ -106,7 +116,7 @@ Copy files with `scp -P <ssh_port>` and the same `-o` options. Do not depend on 
     journalctl -b --no-pager -u <unit>
     cat /proc/asound/cards
 
-The guest's console output is `<run_dir>/serial.log` on the host; QEMU's own is `<run_dir>/qemu.log`. Read unit names from the guest; do not assume them. The plain `wireplumber.service` is **masked** and reads `inactive` on a healthy guest: AGL runs `wireplumber@audio`, `@bluetooth`, `@policy` and `@video-capture`. `mpd.service` is inactive until something connects to `mpd.socket`.
+The guest's console output is `<run_dir>/serial.log` on the host; QEMU's own is `<run_dir>/qemu.log`. The System UI is `ivx-system-ui.service` (it prints `ivx-system-ui: home shown` when Home is on the screen), the audio service `ivx-audiod.service`, the compositor `journalctl -b -t agl-compositor` (its unit's log has only systemd's lines). Read unit names from the guest; do not assume them. The plain `wireplumber.service` is **masked** and reads `inactive` on a healthy guest: AGL runs `wireplumber@audio`, `@bluetooth`, `@policy` and `@video-capture`. `mpd.service` is inactive until something connects to `mpd.socket`.
 
 ## The speaker: HDA line out to a WAV
 

@@ -62,6 +62,17 @@ E03 fails on every new image until `integration/emu/levels.json` has its referen
 
 After removing a recipe, compare the package list with the last image's (`diff` of the two sorted `.manifest`). Dropping `nina-core` and mpd's pulse line also took `pipewire-pulse` and `libpulse` out: nothing else asked for them, so the image has **no PulseAudio socket**. A component that needs one must name it.
 
+## The System UI and the audio service
+
+`meta-ivx` `dynamic-layers/qt6-layer/recipes-ivx/ivx-hmi/` builds `ivx-hmi` through its own `CMakeLists.txt`, with the image's compiler and libraries. Bazel's output is for the workstation (an Ubuntu sysroot, x86-64 only) and does not go into the image.
+
+- **To move it**: change `SRCREV` in `ivx-hmi_git.bb` to a commit on `ivx-hmi` main whose CI is green. This is not `ivx`'s own `ivx-hmi` pin, which is for the host build and SITL.
+- Packages: `ivx-system-ui`, `ivx-audiod` (in the image), `ivx-persona` (a test helper, in no image). Each program is one command line; the System UI's environment is `/etc/ivx/system-ui.env`. Keep it so: both are to move under Theia's supervisor (IVX-PLT-002 §4).
+- `IVX_AUDIO_BACKEND=service`. With `pipewire` the System UI would be a second writer beside `ivx-audiod`.
+- The configure step stops if agl-compositor's protocol files are not found: without them the System UI would build and run, but as an ordinary window.
+- `[buildpaths]` from `do_package_qa` on a `-dbg` package: something was compiled from `${UNPACKDIR}`, which BitBake's prefix maps do not cover. Map it (`DEBUG_PREFIX_MAP`); do not silence the check.
+- For a quick compile without BitBake, use the SDK. One installed before 22 December evening lacks `qsb`, and `find_package(Qt6 COMPONENTS Quick)` stops there.
+
 ## The older trees
 
 | Directory | What it is |
