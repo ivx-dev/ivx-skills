@@ -2,7 +2,7 @@
 
 The task: give a Nina plugin a view in the car, and see it load. A plugin has up to three parts: the module (WASM, in a plugin host of its own), the view (a Qt library in the System UI), and a system part the image provides. The model is IVX-HMI §19 in `ivx-docs`.
 
-**Written so far: the view and its loader, on the host; sound, on the host and once in the emulator.** Not yet: the module and its host (nina-controller), packaging in the image.
+**Written so far: the view, its loader and the installer, on the host and in an emulator guest set up by hand; sound, the same.** Not yet: the module and its host (nina-controller), packaging in the image.
 
 Read first: `ivx-hmi` `ivi-core/README.md`: the installed layout, every key of `plugin.yaml` that IVX reads, the platform's service table, the view library, what Core expects of the plugin host. `ivi-core/PluginModel.h` has the rules of the `model` object the QML gets.
 
@@ -22,7 +22,21 @@ Read first: `ivx-hmi` `ivi-core/README.md`: the installed layout, every key of `
 
 `plugin_ui_test` leaves two screenshots in its test outputs and in `reports/system-ui/`. Without a real plugin host, use `tests/plugin/fake_host.cpp`: it listens on a socket and does what its stdin says (`state JSON`, `event JSON`, `answer 409 JSON`, `on /ui/stations 200 JSON`, `mode close`, `drop`, …). It is built as `//tests/plugin:fake_host`.
 
+A plugin is read from two roots, the image's and, on a development image, `/var/lib/ivx/plugins` (`--installed DIR --platform FILE`); a name the image has is the image's. `ivi-core/README.md` has `/etc/ivx/platform.yaml`.
+
 Core prints why a plugin was skipped or refused on stderr, one line each. One that loads and then fails has its reason in `Registry::error()`.
+
+## Build it for a target, and install it
+
+    unset LD_LIBRARY_PATH; export PATH=/usr/bin; . SDK/environment-setup-corei7-64-agl-linux
+    export QT_RCC_SOURCE_DATE_OVERRIDE=$(git log -1 --format=%ct)
+    cmake -S plugins/web-radio -B DIR -G Ninja -DCMAKE_BUILD_TYPE=Release && ninja -C DIR && $STRIP DIR/libweb-radio-view.so
+    grep Qt6_DIR DIR/CMakeCache.txt      # must be in the TARGET's sysroot, under usr/lib
+    readelf -d DIR/libweb-radio-view.so | grep -E "RPATH|RUNPATH"     # must print nothing
+
+Use a new folder after a configure that failed. With these settings two folders give the same bytes.
+
+`plugin-tool/` in `ivx-hmi` is `ivx-plugin`, the installer for development images: `list`, `install NAME[@VERSION]`, `remove NAME`, `verify`. It is built like the view, with `-S plugin-tool`. `--base URL` takes a listing from a folder of your own (`marketplace.json`, and `packages/NAME/VERSION/PATH` beside it). It restarts nothing: the audio service, the plugin's host and the System UI read a change when they start.
 
 ## Make a sound
 
@@ -41,6 +55,9 @@ A test that drives two channels at once (a socket and a stdin) needs a control w
 
 | What you see | Why | Do |
 |---|---|---|
+| CMake: `Imported target "Qt6::Core" includes non-existent path …/include/QtCore` | `/bin` comes before `/usr/bin` in your PATH, or is where CMake looked first: it finds Qt through the sysroot's `lib` link | `export PATH=/usr/bin` before the SDK's script, and a new build folder |
+| the SDK build works, but `Qt6_DIR` is in the SDK's own (`x86_64-aglsdk-linux`) sysroot | the folder's first configure ran without the SDK's script; the toolchain file is read only then | a new build folder |
+| `ivx-plugin`: `cannot read platform.yaml` | the image does not say it allows installing | a development image; `/etc/ivx/platform.yaml` is the image's |
 | refused: `view.library belongs to another plugin` | the library's metadata names another plugin | `{"plugin": NAME}` must be the manifest's name |
 | refused: `needs audio-focus/1, which this device does not offer` | the System UI runs without the audio service | `IVX_AUDIO_BACKEND=service` |
 | failed: `No module named "X.View" found` | the library has no `qmldir` under `/qt/qml/X/View/` | check the resource prefix; one `qt_add_resources` name per library |
