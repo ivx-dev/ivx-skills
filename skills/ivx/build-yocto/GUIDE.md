@@ -24,12 +24,12 @@ All in `ivx` `manifests/sources.lock.json`; profile `emu` or `pi4`.
 |---|---|---|
 | AGL 22.0.1 (34 projects) | `agl` | per project, `meta-ivx` `release/vimba-22.0.1.json` |
 | product layer | `meta-ivx` | recipes for any target: audio, etcd, mpd, the image's IVX lines |
-| board layer | `meta-ivx-bsp` | `targets/<board>.json`, kernel and board fixes |
-| emulator layer | `meta-ivx-emu` | **local git, no remote** (`/bigdata/work/ivx-emu/meta-ivx-emu`); only the `emu` profile has it. `targets/emu.json`, and `conf/ivx-emu.inc` for its image and SDK settings |
+| board layer | `meta-ivx-bsp` | `targets/<board>.json`, kernel and board fixes. `566939a` is not yet proven by an image or a boot |
+| emulator layer | `meta-ivx-emu` | `ivx-dev/meta-ivx-emu`, public; only the `emu` profile has it. `targets/emu.json`, and `conf/ivx-emu.inc` for its image and SDK settings |
 | Mender client | `meta-mender` | `emu` profile only |
 | Theia's packages | not a layer: `manifests/theia-emu.json` | source commit and the SHA-256 of each file |
 
-`ivx-image` moves these pins; `ivx` moves `ivx-hmi` and `ivx-docs`. Each lock digest has its own checkout under `$IVX_WORKSPACE/<digest>/` (about 600 MB), so a pin change never alters sources another build reads.
+`ivx-image` moves these pins; `ivx` moves `ivx-hmi` and `ivx-docs`. Each lock digest has its own checkout under `$IVX_WORKSPACE/<digest>/` (about 600 MB), so a pin change never alters sources another build reads. **Any change of the lock**, also a pin the image does not use, needs `scripts/bootstrap` and `--fetch-layers` again before the next build.
 
 ## Starting a build
 

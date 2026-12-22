@@ -2,13 +2,20 @@
 
 The task: run the IVX image under QEMU on the build machine, reach the guest, read what it does, measure what it plays, and leave the shared instance alone. Owner of the emulator code and layer: `ivx-image`. The test rig built on it (`ivx` `integration/emu/`) is `emu-rig/GUIDE.md`.
 
-Read first: `/bigdata/work/ivx-emu/emu/README.md` (the panel, the console, the vehicle signals, the factory base, as the Android Emulator's counterparts).
+Read first: `ivx` `integration/emu/ivxemu/README.md` (the panel, the console, the vehicle signals, the factory base, as the Android Emulator's counterparts).
 
 Written by `ivx` from what it ran on the build machine (`pascal`), 21–22 December 2026. Every path is that machine's.
 
 ## What it is made of
 
-`/bigdata/work/ivx-emu/emu/` is local git with **no remote** (head `4881039`). Its venv is `.venv/` (`grpcio grpcio-tools PySide6 kuksa-client pytest`).
+The Python package `ivxemu`, in `ivx` at `integration/emu/ivxemu/`; run it from `integration/emu`. It moved there on 22 December from `/bigdata/work/ivx-emu/emu/` (local git, no remote, last commit `4881039`). **Change it in `ivx` only.** The old directory stays because the shared instance was started from it, and its `.venv/` (`grpcio grpcio-tools PySide6 kuksa-client pytest`) is the one to use. `ivxemu/vm.py` alone needs no venv.
+
+`ivx` is public: no path of this machine in the code. `ivxemu/places.py` reads them from `IVXEMU_HOME` (or `IVXEMU_VM`, `IVXEMU_PKI`, `IVXEMU_MENDER_ENV`, `IVXEMU_MENDER_CERT`), in the environment or in the ignored `integration/emu/local.env`. On this machine:
+
+    IVXEMU_VM=/bigdata/VM/agl-qemu
+    IVXEMU_PKI=/bigdata/work/ivx-emu/pki
+    IVXEMU_MENDER_ENV=/bigdata/work/ivx-emu/mender-admin.env
+    IVXEMU_MENDER_CERT=/bigdata/work/ivx-emu/mender-server/compose/certs/mender.crt
 
 | Part | What |
 |---|---|
@@ -20,9 +27,10 @@ Written by `ivx` from what it ran on the build machine (`pascal`), 21–22 Decem
 | `ivxemu/vehicle.py` | the link to the FlexRay gateway stand-in in the guest (virtio-serial, port 4013) and VSS readback |
 | `ivxemu/pki.py`, `ivxemu/fleet.py` | the dev fleet CA and provisioning; the local Mender server |
 | `ivxemu/console.py`, `qmp.py` | console protocol; QMP client |
-| `proto/ivxemu/v1/emulator.proto`, `ivxemu/v1/` | the service's API and its generated stubs |
-| `tests/` | pytest against a running service: vehicle, dials, display, factory base; `tests/guest/` runs in the guest |
-| `run-agl.sh` | the first experiment: plain AGL 22.0.1 under KVM at 1280×400, no IVX layers. Not used now |
+| `ivxemu/proto/ivxemu/v1/emulator.proto`, `ivxemu/v1/` | the service's API and its generated stubs |
+| `ivxemu/tests/` | pytest against a running service: vehicle, dials, display, factory base; `tests/guest/` runs in the guest |
+
+`scripts/ci host` runs the tests that need no guest (`integration/emu/tests/`).
 
 The guest side is the `meta-ivx-emu` layer (`build-yocto/GUIDE.md`).
 
@@ -38,11 +46,11 @@ The guest side is the `meta-ivx-emu` layer (`build-yocto/GUIDE.md`).
 
 ## The shared instance: do not touch
 
-One control service runs on this machine, started from `emu/` as `.venv/bin/python -m ivxemu.service`, logging to `/bigdata/VM/agl-qemu/service.log`, on ports 50070 (gRPC) and 50071 (console). Its VM uses `ivx-emu.wic` and `run/`, ssh on 2222, forwards 17700 (Theia com), 15555 (Databroker), 14014 (flexgw TCP), dials 4011 and 4012, flexgw 4013, and a GTK window on the desktop.
+One control service runs on this machine, started from `/bigdata/work/ivx-emu/emu/` as `.venv/bin/python -m ivxemu.service`, logging to `/bigdata/VM/agl-qemu/service.log`, on ports 50070 (gRPC) and 50071 (console). Its VM uses `ivx-emu.wic` and `run/`, ssh on 2222, forwards 17700 (Theia com), 15555 (Databroker), 14014 (flexgw TCP), dials 4011 and 4012, flexgw 4013, and a GTK window on the desktop.
 
 - Restarting or changing the service needs the project owner's word.
 - The owner closes the emulator window; do not.
-- `pytest` in `emu/tests` goes through this service: **it starts the shared VM, fresh unless `IVXEMU_KEEP=1`**. A fresh start discards the shared overlay. Say on your subject before you run the suite.
+- `pytest` in `ivxemu/tests` goes through this service: **it starts the shared VM, fresh unless `IVXEMU_KEEP=1`**. A fresh start discards the shared overlay. Say on your subject before you run the suite.
 - Do not take screenshots of the desktop or the root window. Use QMP `screendump` (`Vm.screenshot()`), which reads the guest's own framebuffer.
 
 ## A guest of your own
@@ -51,7 +59,7 @@ For anything that boots a different image or must not disturb the shared one, st
 
 ```python
 import os, subprocess, sys, time
-sys.path.insert(0, "/bigdata/work/ivx-emu/emu")
+sys.path.insert(0, "integration/emu")      # from the root of an ivx clone
 from ivxemu.vm import Vm, VmConfig
 
 DEPLOY = "/bigdata/work/ivx-emu/build-qemux86-64/tmp/deploy/images/qemux86-64"
