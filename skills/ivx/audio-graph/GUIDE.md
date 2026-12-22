@@ -134,16 +134,21 @@ for o in json.load(open("during.json")):
 
 In P07's `during.json`: the radio stream at `volume 0.25`, `channelVolumes [0.5, 0.5]`; the prompt with `mute False`; every loopback, the EQ and the sink unchanged at 1.0. `pw-cat` is not in the image, despite the image bbappend's comment; `pw-record` was not checked.
 
-## Open: four fixes
+## Open: a stream working against AUD
 
-From the step 4 review (`s-7f499522`, recorded in IVX-AUD §19.5). Not done:
+IVX-AUD §19.5. Measured on the emulator image `20261222152314` with `aud-graph-check --own-client` (`ivx-hmi` `d055193`), twice in one guest with the same result. Levels are on the sink's monitor, against the stream's own full level:
 
-1. **The stream raises its own `channelVolumes` while ducked** (to 4.0, say). Expected to cancel the duck without AUD seeing it, because AUD does not bound the multiplier.
-2. **A stream without focus writes its own mute back to false, repeatedly.** Expected to end in a degraded property, with the stream audible for the quiet period.
-3. **A ducked stream writes its own volume back to 1.0, repeatedly.** The same as 2, for the gain.
+| The stream's client | Enforced | While it writes | 1 s after it stops | AUD reports degraded |
+|---|---|---|---|---|
+| 1. raises its `channelVolumes` to 4.0 while ducked | ×0.250 | ×1.000 | ×1.000 | **no** |
+| 2. without focus, writes its mute back every 100 ms | ×0.000 | ×1.000 | ×1.000 | yes |
+| 3. ducked, writes its `Props.volume` back every 100 ms | ×0.250 | ×1.000 | ×1.000 | yes |
 
-   Show cases 1–3 on the image before designing a remedy. If they behave as expected, the second-writer rule needs another answer when the other writer is the stream's own client, and enforcement needs a point the client cannot write: its link, or a session-manager node in front of the sink.
-4. **Host test: a late hook mute after AUD's unmute.** Outside mute right after the grant: AUD writes the unmute once more, the lease stays active, nothing degraded.
+So AUD's writes on an application's own stream bind only a client that lets them. The remedy needs a point the client cannot write, and is queued after `ivx-audiod`. Its first step is a measurement: what WirePlumber lets an ordinary client write (another client's node, a role loopback, a link, the sink).
+
+    PIPEWIRE_RUNTIME_DIR=/run/pipewire ./aud-graph-check --own-client --out DIR   # DIR must exist; exit 0 = all three measured
+
+A late hook mute after AUD's unmute is undone once and degrades nothing: a host test in `//audio:policy_test`.
 
 Later, with the radio work: out-of-process clients (IVX-AUD §19.2), the System UI with the PipeWire backend on a target, and pause on a real graph.
 

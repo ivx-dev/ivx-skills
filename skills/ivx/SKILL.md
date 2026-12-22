@@ -27,5 +27,5 @@ repeat the design; it says how the work is done.
 | **Subsystems** | | |
 | audio on a target: PipeWire and WirePlumber as AGL ships them, what the audio service writes and what it never writes, the WirePlumber fragment, `aud-graph-check`, reading a `pw-dump` | `audio-graph/GUIDE.md` | ivx |
 | the contract profiles and the host SITL in `ivx`: the oracle, traces, scenarios, adding an invariant | `contracts-sitl/GUIDE.md` | ivx, *not written* |
-| an IVX plugin (Nina's `plugin.yaml` with a view and a system part): its three parts, the loader, the view's socket, packaging | `plugin/GUIDE.md` | ivx-plugin, *not written* |
+| an IVX plugin (Nina's `plugin.yaml` with a view and a system part): its three parts, the loader, the view's socket, packaging | `plugin/GUIDE.md` | ivx-plugin (the view and loader; the module, the audio port and packaging follow) |
 | Theia in IVX's image: which packages, how they are built against the SDK, the rig manifest, State Management and PER as IVX uses them (Theia itself: the skill `theia`) | `theia-in-ivx/GUIDE.md` | theia, *not written* |
