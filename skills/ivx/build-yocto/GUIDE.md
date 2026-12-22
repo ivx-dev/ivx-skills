@@ -50,7 +50,9 @@ The default is 8 BitBake threads and `-j 12`. Keep it: the Pi 4 runs with 16 and
 
 The image is `$IVX_BUILD_DIR/tmp/deploy/images/qemux86-64/agl-ivi-demo-qt-ivx-emu-<YYYYMMDDhhmmss>.wic.vmdk`, with a symlink without the stamp. The kernel is `bzImage-qemux86-64.bin` beside it. Beside it too: `….manifest` (every package) and **`….sources.json`** (every layer's commit, `ivx`'s own commit, Theia's hashes, the hashes of the generated `conf`). An image without a `sources.json` was not built this way.
 
-Measured on 22 December: a new build directory with a warm sstate took about 20 min in all (7037 objects wanted, 34 missed) and about 20 GB of disk. The first image built this way is `agl-ivi-demo-qt-ivx-emu-20261222170754`.
+Measured on 22 December: a new build directory with a warm sstate took about 20 min in all (7037 objects wanted, 34 missed) and about 20 GB of disk. A rebuild after a change to one recipe's unit file took 5.5 min.
+
+**A new image replaces the last one**: BitBake removes the previous stamped `.wic.vmdk` and `.manifest` in that directory (its `.sources.json` stays behind). Copy an image you still need elsewhere before you rebuild, and do not rebuild while a guest runs from it.
 
 Then run the rig on it, naming the deploy directory (its default is the older tree's):
 
