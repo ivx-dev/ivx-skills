@@ -10,6 +10,7 @@
 | `ivx-image` | The image: `meta-ivx`, `meta-ivx-bsp`, the emulator layer and scripts, the build trees; in `ivx`, `manifests/` and the image scripts (`bootstrap`, `build-image`, `bitbake-pi4`, `check_image.py`, `workspace.py`) and the image-side pins in the lock. The only one who changes them or starts an image build. One build at a time |
 | `nina-controller` | Nina's side: nina-car, the plugin host, her test framework, and the emulator test rig in `ivx` `integration/emu/` |
 | `revisor` | Her rule domains (roles, the cabin) |
+| `theia` | The Theia side (the perotheia repositories). IVX agents push nothing there; what IVX needs from Theia goes to it as a question or a finding |
 
 A directory has one owner. If your work needs a change in somebody else's, ask on their subject; do not make it.
 
