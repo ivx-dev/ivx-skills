@@ -18,11 +18,11 @@ BitBake's disk monitor stops tasks at 1 GB free in `TMPDIR`, `DL_DIR` and `SSTAT
 
 | Layer | Where the build reads it | Pinned by |
 |---|---|---|
-| AGL 22.0.1 (oe-core, meta-agl, meta-agl-demo, meta-qt6, meta-openembedded, meta-flutter, meta-selinux, …) | `/bigdata/work/ivx-agl/work/59846339…/agl-tree` | the `ivx` source lock that produced that work directory (key `agl`, AGL-repo `afc93a6`) |
+| AGL 22.0.1 (oe-core, meta-agl, meta-agl-demo, meta-qt6, meta-openembedded, meta-flutter, meta-selinux, …) | `/bigdata/work/ivx-agl/work/59846339…/agl-tree` | the `ivx` source lock that produced that work directory (key `agl`, AGL-repo `afc93a6`); per project, `meta-ivx` `release/vimba-22.0.1.json` (34 projects, all checked on 22 December: at their pin and clean) |
 | `meta-ivx` (product layer) | `/bigdata/work/ivx-agl/work/59846339…/src/meta-ivx` | `4861c76` **plus uncommitted files**, see below |
 | `meta-ivx-bsp` (board layer) | `…/src/meta-ivx-bsp` | `5885132` plus an uncommitted `layer.conf` change and a `dynamic-layers/raspberrypi` (libpisp, kernel `tipc.cfg`) |
 | `meta-ivx-emu` (emulator layer) | `/bigdata/work/ivx-emu/meta-ivx-emu` | local git, **no remote**; head `fdc3c6d` |
-| `meta-mender-core` | `/bigdata/work/ivx-emu/layers/meta-mender` | a clone; its pin is not recorded anywhere but there (not known which tag) |
+| `meta-mender-core` | `/bigdata/work/ivx-emu/layers/meta-mender` | a shallow clone of branch `wrynose` at `d26bb90` (that branch's head on 22 December, no tag); recorded in no repository |
 
 `59846339…` is the digest of an older `ivx` `manifests/sources.lock.json`. The directory was made by `ivx`'s `scripts/bootstrap pi4` with `IVX_WORKSPACE=/bigdata/work/ivx-agl/work`. It does **not** follow `ivx` main: the current lock is a different digest, and the image reads this one.
 
@@ -69,6 +69,12 @@ Times measured: the first build of the tree took 1 h 40 min (most from AGL's sst
 
 `local.conf` additions that matter (in the tree, not in any repository): `IMAGE_INSTALL:remove = "ivx-nina-kiosk"`, `BB_PRESSURE_MAX_MEMORY = "20000"`, `SDKIMAGE_FEATURES = "dev-pkgs"`, the SDK's extra host and target tasks (protobuf and gRPC compilers; grpc, protobuf, abseil, openssl, c-ares, re2, zlib, nftables, nanopb dev packages), `THEIA_DIST`, `require conf/ivx-emu-mender.inc`, `IMAGE_ROOTFS_EXTRA_SPACE = "1048576"`, and `meta-mender-core` in `bblayers.conf`.
 
+**`build.sh` alone does not recreate this build directory.** Of the settings above it writes only the first two (and `BB_HASHSERVE_DB_DIR`). The rest was added to `conf/` by hand on 21 December, and `build.sh` leaves an existing `conf/` alone. Keep `conf/` until the configuration comes from a repository (`s-63459f43` step 2).
+
+**Do not edit a layer while a build runs.** `meta-ivx-emu` is read in place, and a changed file ends the build with "the basehash value changed" (`build-1`, below).
+
+**The log does not say that a layer is dirty.** It prints each layer's commit only, so `build-15.log` names `meta-ivx` `4861c76` and nothing of the uncommitted files. Run `git status` in the layers yourself and note it with the image.
+
 Keep the thread counts. The Pi 4 runs with 16 threads and `-j 16` were interrupted while the machine was overloaded (below).
 
 ## The SDK
@@ -85,7 +91,7 @@ Use it from a clean environment. The installer's own post-relocate step failed t
 
 ## Theia in the image
 
-The image takes Theia's own RPMs unchanged from `/bigdata/work/ivx-emu/theia-dist/rpm/` (`theia-runtime`, `theia-services` 0.3.2), plus `ota/` and `manifest/`. They were built in a theia checkout with `bazel build --config=agl //packaging/theia:rpms` against this SDK (`theia-agl-1.log`, `theia-agl-2.log`). The recipes in `meta-ivx-emu/recipes-theia/` unpack them (`theia-dist.inc`).
+The image takes Theia's own RPMs unchanged from `/bigdata/work/ivx-emu/theia-dist/rpm/` (`theia-runtime`, `theia-services` 0.3.2), plus `ota/` and `manifest/`. They were built in a theia checkout with `bazel build --config=agl //packaging/theia:rpms` against this SDK (`theia-agl-1.log`, `theia-agl-2.log`). The recipes in `meta-ivx-emu/recipes-theia/` unpack them (`theia-dist.inc`). The checkout is `/bigdata/work/ivx-emu/theia-rpm`, branch `target/agl` at `8271ece`: five commits that were not on `origin` on 22 December. The packages are x86_64 only.
 
 ## Adding or changing a recipe
 
@@ -93,13 +99,14 @@ The image takes Theia's own RPMs unchanged from `/bigdata/work/ivx-emu/theia-dis
 2. Get it into the tree the build reads: `meta-ivx-emu` is read in place; for `meta-ivx`, the copy step above.
 3. `bb.sh <recipe>`: it must build alone.
 4. If it goes into the image, add it to the image bbappend, then `build.sh` and check the manifest.
-5. On the emulator, check it is there and running (`emulator/GUIDE.md`).
+5. Removing or renaming a recipe: look for its `.bbappend` in the other layers first (`meta-ivx-emu` appends to `nina-core` and `ivx-etcd` of `meta-ivx`). BitBake refuses to parse an append without a recipe.
+6. On the emulator, check it is there and running (`emulator/GUIDE.md`).
 
 ## What broke, by log
 
 | Log | What failed | What fixed it |
 |---|---|---|
-| `build-1` | after 1 h 40 min, "When reparsing …agl-ivi-demo-qt.bb:do_…, the basehash value changed" on the image's tasks (111 errors) | not known; the next runs did not show it |
+| `build-1` | after 1 h 40 min, "When reparsing …agl-ivi-demo-qt.bb:do_…, the basehash value changed" on the image's tasks (111 errors) | the image's bbappend in `meta-ivx-emu` was edited during the build (`7a3b73e`, committed 10:56; the build ran 10:27 to 12:11). Inferred from the times; the next run did not show it |
 | `build-2` | `qtgrpc-native` `do_compile`: the host GCC lacked `-ftrivial-auto-var-init=pattern` | `meta-ivx-emu` `a5f71bc`, `ad80b9a` (`qtgrpc_%.bbappend`) |
 | `build-3` | `etcd-cpp-apiv3` `do_configure` under CMake 4 | `053a73d`: `CMAKE_POLICY_VERSION_MINIMUM=3.5` |
 | `build-4` | `nina-core` `do_package_qa`: `file-rdeps` on its private `libonnxruntime.so` | `f27bf26`: skip `file-rdeps` |
@@ -117,11 +124,11 @@ The image takes Theia's own RPMs unchanged from `/bigdata/work/ivx-emu/theia-dis
 
 - `/bigdata/work/ivx-agl/run-build.sh` runs `ivx`'s own entry points (`scripts/bootstrap pi4`, then `scripts/build-image pi4 --fetch-layers --build`) from a checkout of `ivx` at `10762bc`, then `populate_sdk`. Its build directory is `work/59846339…/agl-tree/build-pi4.HXLDW7` (`MACHINE = "raspberrypi4-64"`).
 - 20 December: two runs (`build.log`, `full.log`) ended "Execution was interrupted" after about 30 min each; the machine was overloaded (16 threads, `-j 16`).
-- 21 December: `bb-nina.log` failed in `libpisp` `do_compile` (`meta-raspberrypi`). A `libpisp_%.bbappend` and a kernel `tipc.cfg` exist uncommitted in the build tree's `meta-ivx-bsp/dynamic-layers/raspberrypi/`; whether they fix the build is **not tried**.
+- 21 December: `bb-nina.log` failed in `libpisp` `do_compile` (`meta-raspberrypi`). A `libpisp_%.bbappend` and a kernel `tipc.cfg` exist uncommitted in the build tree's `meta-ivx-bsp/dynamic-layers/raspberrypi/`; whether they fix the build is **not known**: the only later run that reached libpisp's compile (`probe.log`) was stopped before it ended.
 - No image or SDK for the board exists on this machine.
+- That build directory's `tmp` holds 66 GB without having finished an image, so a Pi 4 build does not fit in what `/bigdata` has free (20 GB).
 
 ## Not known
 
 - Whether a clean clone of the pushed layers at their current heads reproduces the emulator image. It cannot today: `meta-ivx-emu` has no remote, and part of `meta-ivx` is uncommitted (above).
-- The `meta-mender` revision.
-- Why `build-1` saw the basehash change.
+- Whether the libpisp fix is enough for a Pi 4 build.
