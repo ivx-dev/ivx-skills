@@ -61,6 +61,10 @@ Measured in the guest with mpd 0.24.9 as a transient unit, output `type "pipewir
 
 Not measured: a format change between tracks, a network stream.
 
+Through `ivx-audiod` on the emulator image `…-20261222173253` (one boot, mpd in a unit of its own, its node read with `pw-dump`): muted until the plugin's unit has focus, then unmuted; muted when that client is killed; still playing while `ivx-audiod` is down, muted when it is back until somebody asks again; a new node after `stop` and `play` is unmuted under the same lease. The kernel there (6.18) has `SO_PEERPIDFD`. The image has no `pw-cat` or `pw-play`: use mpd, or a client of your own.
+
+`pw-dump` lists a second object with mpd's name and `Stream/Output/Audio`, without `params` or `state`: skip what has no `Props`.
+
 ## The WirePlumber fragment and hook
 
 `meta-ivx` `recipes-multimedia/wireplumber/wireplumber-config-ivx-aud` (main `98aff5d`) installs two files:

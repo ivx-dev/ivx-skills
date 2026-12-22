@@ -42,6 +42,8 @@ Packages worth knowing:
 - `python3 audio/mutate.py` reverts one rule at a time in `audio/Policy.cpp`, runs the test and expects it to fail. `--ui` does the same for the System UI wiring, `--pw` for the PipeWire backend, `--check` for `aud-graph-check`'s verdict. `python3 ivi-core/mutate.py` does it for the plugin loader. It exits 0 when every mutation is killed. Run it after changing a rule. The source is restored afterwards. Do not run two at once in the same checkout, nor beside `scripts/ci host`: use a second worktree (`git worktree add --detach <dir> HEAD`), which has its own Bazel output. All fourteen `--pw` mutations took a few minutes there.
 - `experience/attention/fuzz-sanitizers.sh [clang++]` builds `fuzz.cpp` with clang's libFuzzer under ASan and UBSan (`-runs=10000 -max_len=400 -seed=42`), outside the pinned toolchain. The hosted job `.github/workflows/fuzz.yml` runs it nightly and on changes under `experience/attention/`. Locally, clang 14 once ended an injected bug with a bare SIGSEGV instead of a sanitizer report, which still counts as a failure.
 
+- `python3 audiod/mutate.py` does it for the audio port and the System UI's side of it. A mutation counts as killed only with the line that failed: a test that crashes for a reason of its own "kills" everything (three of 22 were that on 22 December 2026). When it says `NONE`, read the log, and repeat the unchanged test with `--runs_per_test=60 --jobs=16`.
+
 ### Artifacts
 
 Target binaries built outside Bazel go to `<artifacts>/ivx-hmi/<commit>/` with a `.sha256` and `BUILDINFO`; on the build machine that is `/bigdata/work/ivx-emu/artifacts/`. The script refuses a dirty `audio/`, so a binary always names its commit.

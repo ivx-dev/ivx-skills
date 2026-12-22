@@ -2,7 +2,7 @@
 
 The task: give a Nina plugin a view in the car, and see it load. A plugin has up to three parts: the module (WASM, in a plugin host of its own), the view (a Qt library in the System UI), and a system part the image provides. The model is IVX-HMI §19 in `ivx-docs`.
 
-**Written so far: the view and its loader, on the host.** Not yet: the module and its host (nina-controller), sound (`audio-focus/1`, not offered yet, so a plugin that needs it is refused), packaging in the image. Nothing here has run on the emulator or a board.
+**Written so far: the view and its loader, on the host; sound, on the host and once in the emulator.** Not yet: the module and its host (nina-controller), packaging in the image.
 
 Read first: `ivx-hmi` `ivi-core/README.md`: the installed layout, every key of `plugin.yaml` that IVX reads, the platform's service table, the view library, what Core expects of the plugin host. `ivi-core/PluginModel.h` has the rules of the `model` object the QML gets.
 
@@ -22,12 +22,27 @@ Read first: `ivx-hmi` `ivi-core/README.md`: the installed layout, every key of `
 
 Core prints why a plugin was skipped or refused on stderr, one line each. One that loads and then fails has its reason in `Registry::error()`.
 
+## Make a sound
+
+The module never touches the graph. Its host asks `ivx-audiod` for focus on `/run/ivx/audio.sock`, and the system part (mpd) makes the sound. The messages, and what a client does on each event, are in `ivx-hmi` `audiod/README.md`. In `plugin.yaml`: `needs: [audio-focus/1]`, and the system part with the role the platform's table gives it (`Music`).
+
+Without a supervisor and without sound, test against the same port on the simulated backend:
+
+    scripts/bazel build --lockfile_mode=error //audiod:audiod
+    ivx-audiod-fixture --socket DIR/audio.sock --plugins DIR --services DIR      # commands on stdin: play mpd.service, prompt, call, end, take, volume
+
+The client's first packet there is `{"op": "Hello", "client": NAME}`; the product has no such thing and knows a caller by its process. The System UI joins with `IVX_AUDIO_BACKEND=service IVX_AUDIO_SOCKET=DIR/audio.sock`.
+
+A test that drives two channels at once (a socket and a stdin) needs a control with one of them slowed: six local repeats missed a race that the hosted machine hit in one run. Repeat with `--runs_per_test=60 --jobs=16`.
+
 ## What breaks
 
 | What you see | Why | Do |
 |---|---|---|
 | refused: `view.library belongs to another plugin` | the library's metadata names another plugin | `{"plugin": NAME}` must be the manifest's name |
-| refused: `needs audio-focus/1, which this device does not offer` | the audio service has no port yet | wait for it; do not drop the need |
+| refused: `needs audio-focus/1, which this device does not offer` | the System UI runs without the audio service | `IVX_AUDIO_BACKEND=service` |
 | failed: `No module named "X.View" found` | the library has no `qmldir` under `/qt/qml/X/View/` | check the resource prefix; one `qt_add_resources` name per library |
 | the view stays at `connecting`, then `away`, though the host runs | the host sends the headers of `/ui/events` only with the first event | the host must flush them at once |
 | the card is not on Home | its region has no free slot: `media` has one, and the lowest `order` gets it | another region, or a lower `order` |
+| the port answers `Refused`, `UnknownApp` | the process is not in `nina-plugin@NAME.service`, or the service refused the plugin when it started | the service's stderr says `not used: plugin NAME: why` |
+| `UnknownStream` on `RegisterStream` | the part is not in the plugin's manifest or not in `/etc/ivx/services.d` | both are read when `ivx-audiod` starts: restart it after a change |
