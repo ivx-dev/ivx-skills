@@ -27,7 +27,7 @@ AGL's role policy (`meta-agl/meta-pipewire/…/wireplumber-policy-config-agl/50-
 | communication | 75 | cork |
 | emergency | 99 | cork |
 
-Same priority: mix, everywhere. Without our fragment, WirePlumber itself would cork or duck streams on the loopbacks, and AUD would be a second writer on the same sound.
+Same priority: mix, everywhere. Without our fragment, WirePlumber itself would cork or duck streams on the loopbacks, and AUD would be a second writer on the same sound. Measured with the fragment removed: `output.loopback.sink.role.multimedia` goes to `volume 0.2` as soon as a Navigation stream exists, muted or not, and stays there while it exists. The radio plays at a fifth of its level, and every ratio against that reference still looks right.
 
 ## What AUD writes, and what it never writes
 
@@ -45,8 +45,21 @@ A write counts only when it is read back: the backend confirms from the `Props` 
 ## Node identity
 
 - **`object.serial`, not the `id`.** PipeWire's global `id` (what `pw-dump` shows as `"id"` and `wpctl` lists) is reused after a node goes away. AUD, its events and `aud-graph-check`'s `events.txt` name nodes by `object.serial`. The same stream is `id 159` in a dump and `node=178` in the events. Do not compare one with the other.
-- **The pid is `pipewire.sec.pid`**, set by the PipeWire server from the socket. `application.process.id` is what the client claims, and AUD does not use it to bind a stream to a client.
+- **The pid is `pipewire.sec.pid`**, set by the PipeWire server from the socket. It is a property of the **client** object, not of the node: follow the node's `client.id`. `application.process.id` is what the client claims, and AUD does not use it to bind a stream to a client.
 - **Unbound streams are muted.** A stream AUD cannot bind to a lease (by token and pid) stays muted.
+
+- **Through `pipewire-pulse` that pid is the pulse server's**, not the application's; the application's own appears only as a claim (`application.process.id`). An application whose stream AUD must bind needs a native PipeWire output.
+
+## mpd in the graph
+
+Measured in the guest with mpd 0.24.9 as a transient unit, output `type "pipewire"`, `mixer_type "none"`, playing a WAV file:
+
+- `pipewire.sec.pid` is the unit's `MainPID`; `media.role` is `Music`; the node is `mpd.<output name>`. It carries no `ivx.aud.stream` token.
+- `pause 1` makes the node idle, `pause 0` and `next` (same format) keep it: the same serial.
+- `stop` destroys the node; the next `play` makes a new one, with a new serial, muted by the hook.
+- With no mixer, `setvol` is refused and `volume` and `channelVolumes` stay 1.0.
+
+Not measured: a format change between tracks, a network stream.
 
 ## The WirePlumber fragment and hook
 
@@ -64,27 +77,39 @@ To change the fragment: edit in your clone of `meta-ivx`, copy into the build tr
 
 ## `aud-graph-check`
 
-`ivx-hmi` `audio/graph_check.cpp`: the policy core and the PipeWire backend in one process on the target, with two tone streams of its own. Radio is 440 Hz, `Music`; the prompt is 880 Hz, `Navigation`. A Goertzel meter reads the default sink's monitor, a second connection watches every change, and `pw-dump` runs before, during and after. It prints a PASS line per check.
+`ivx-hmi` `audio/graph_check.cpp`: the policy core and the PipeWire backend in one process on the target, with two tone streams of its own. Radio is 440 Hz, `Music`; the prompt is 880 Hz, `Navigation`. A Goertzel meter reads the default sink's monitor in blocks of 50 ms (whole cycles of both tones, so neither leaks into the other's level), a second connection watches every change, and `pw-dump` runs before, during and after. It prints a PASS line per check.
+
+Its second-writer check covers the two streams, the master and the sixteen role loopback nodes: one that is not at volume 1.0 and unmuted, at any time in the run, fails the check and is named. The rig's E03 counts nine PASS lines, so a new condition goes into an existing check, or E03 changes with it.
 
 Build it with the image's SDK, from a clean commit:
 
     audio/build-graph-check.sh /bigdata/work/ivx-emu/sdk /bigdata/work/ivx-emu/artifacts
 
-This writes `/bigdata/work/ivx-emu/artifacts/ivx-hmi/<commit>/aud-graph-check` with a `.sha256` and `BUILDINFO`. It is reproducible: at `3277fcd` the sha256 was `cc913669…`, the same as the hand-built file. `//audio:graph_check` builds it on the host too (Bazel), which only shows that it compiles.
+This writes `/bigdata/work/ivx-emu/artifacts/ivx-hmi/<commit>/aud-graph-check` with a `.sha256` and `BUILDINFO`. It is reproducible: at `3277fcd` the sha256 was `cc913669…`, the same as the hand-built file; at `2de55b2` it is `d6249693…`. The SDK decides the machine: with an aarch64 SDK the files go to `<commit>/aarch64/`. No AGL aarch64 SDK exists yet, so that branch was only tried with a stand-in compiler. `//audio:graph_check` builds it on the host too (Bazel), which only shows that it compiles.
 
-On a private guest (`emulator/GUIDE.md`), copy it in and run:
+The quickest run is the test rig, from a clone of `ivx`. It boots its own guest, installs the newest artifact and keeps the evidence under `reports/emu/`; two runs side by side take separate slots:
+
+    scripts/ci emu --image agl-ivi-demo-qt-ivx-emu-20261222152314 --cases E02,E03 --boots 3
+    # the control: without the fragment both must fail, E03 naming the loopback
+    scripts/ci emu --image agl-ivi-demo-qt-ivx-emu-20261222152314 --cases E02,E03 --boots 1 \
+        --prepare "mv /etc/wireplumber/wireplumber.conf.d/60-ivx-aud.conf /root/ && systemctl restart 'wireplumber@*' && sleep 3"
+
+`--prepare` runs any shell line in the guest and keeps its output, so it also serves for a probe of the graph.
+
+By hand, on a private guest (`emulator/GUIDE.md`), copy it in and run:
 
     scp -P <port> -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null aud-graph-check root@127.0.0.1:/tmp/aud-graph-check
     # in the guest:
+    mkdir -p /tmp/aud-p07
     PIPEWIRE_RUNTIME_DIR=/run/pipewire /tmp/aud-graph-check --out /tmp/aud-p07
     PIPEWIRE_RUNTIME_DIR=/run/pipewire /tmp/aud-graph-check --hook-check
 
-`--out DIR` leaves `events.txt` (every AUD command and graph change, by serial), `levels.csv`, `summary.txt` and `before.json`, `during.json`, `after.json` (pw-dumps). Copy them out with `scp -r`. How it passed: nine PASS lines, the same on three boots:
+Exit 0: every check passed; 1: a check failed; 2: it could not run (no PipeWire, or `DIR` missing or not writable). `--out DIR` leaves `events.txt` (every AUD command and graph change, by serial), `levels.csv`, `summary.txt` and `before.json`, `during.json`, `after.json` (pw-dumps). Copy them out with `scp -r`. How it passed: nine PASS lines, the same on three boots:
 
-    reference   0.4999 / 0.0115
-    own 0.5     0.2501 / 0.0056  (x0.500)
-    ducked      0.0630 / 0.5000  (x0.126)
-    restored    0.2500 / 0.0057  (x0.500)
+    reference   0.5000 / 0.0000
+    own 0.5     0.2500 / 0.0000  (x0.500)
+    ducked      0.0625 / 0.5000  (x0.125)
+    restored    0.2500 / 0.0000  (x0.500)
 
 Measured from outside the guest as well: with `VmConfig.audio="wav"`, the guest's sink is QEMU's HDA card, whose output is `<run_dir>/speaker.wav` on the host. The medians there were ×0.500, ×0.125, ×0.500, and the prompt sounds only while granted.
 
@@ -92,7 +117,7 @@ Measured from outside the guest as well: with `VmConfig.audio="wav"`, the guest'
 
 `pw-dump` (in `pipewire-tools`, in the emulator image) prints a JSON array of objects. For nodes, look at:
 
-- `info.props`: `object.serial`, `node.name`, `media.class`, `media.role`, `node.link-group`, `pipewire.sec.pid`;
+- `info.props`: `object.serial`, `node.name`, `media.class`, `media.role`, `node.link-group`, `client.id` (the client object with that `id` has `pipewire.sec.pid`);
 - `info.params.Props[0]`: `volume`, `mute`, `channelVolumes`.
 
 A short reader:
@@ -121,6 +146,10 @@ From the step 4 review (`s-7f499522`, recorded in IVX-AUD §19.5). Not done:
 4. **Host test: a late hook mute after AUD's unmute.** Outside mute right after the grant: AUD writes the unmute once more, the lease stays active, nothing degraded.
 
 Later, with the radio work: out-of-process clients (IVX-AUD §19.2), the System UI with the PipeWire backend on a target, and pause on a real graph.
+
+## Writing a test client
+
+`pw_stream_set_control` sends every property but mute as an array. That is right for `channelVolumes`; a scalar `Props.volume` sent that way is ignored without an error (PipeWire 1.0.5). Build the `Props` pod and use `pw_stream_set_param`, as `nodeVolume()` in `audio/pipewire_test.cpp` does.
 
 ## Not known
 

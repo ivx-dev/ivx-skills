@@ -20,7 +20,7 @@ Written by `ivx` from what it ran on the build machine (`pascal`) and in the hos
     nice scripts/bazel test --lockfile_mode=error //audio/...          # one package
     scripts/ci host                                                    # what CI runs
 
-`scripts/ci host` runs `bazel test //...`, copies each test log to `reports/` (`smoke`, `feature`, `lifecycle`, `generator`, `experience`, `audio`, `audio-pipewire`, `audio-ui`, `system-ui` and its PNGs, the AUD traces), and writes `reports/sha256.txt` of the main binaries. It is green before every push. Results on 22 December: 11 of 11 tests, exit 0; about a minute with a warm cache. The first build on a fresh machine downloads Qt and the sysroot (several GB) and takes much longer (not timed).
+`scripts/ci host` runs `bazel test //...`, copies each test log to `reports/` (`smoke`, `feature`, `lifecycle`, `generator`, `experience`, `audio`, `audio-pipewire`, `audio-ui`, `system-ui` and its PNGs, the AUD traces), and writes `reports/sha256.txt` of the main binaries. It is green before every push. Results on 22 December at `2de55b2`: 13 of 13 tests, exit 0; about a minute with a warm cache. The first build on a fresh machine downloads Qt and the sysroot (several GB) and takes much longer (not timed).
 
 `ivx-hmi` takes the IVX-API contract model from `ivx` itself: `bazel_dep(name = "ivx")` with a `git_override` to an `ivx` commit (`b7843e2` on 22 December) and `bazel/feature_inputs.patch`. A change to the contract profile in `ivx` reaches `ivx-hmi` only when that pin moves.
 
@@ -30,14 +30,15 @@ Packages worth knowing:
 |---|---|
 | `//audio:policy_test` | the AUD policy core (reference rules, grant order, timeouts) |
 | `//audio:pipewire_test` | the PipeWire backend against a private 1.0.5 daemon: checks `PW-01`… |
-| `//audio:graph_check` | `aud-graph-check` for the host (compiles only); the target binary comes from `audio/build-graph-check.sh` with the image SDK |
+| `//audio:graph_check_test`, `graph_check_out_test` | `aud-graph-check`'s meter and loopback verdict; its refusal of an `--out` it cannot write |
+| `//audio:graph_check` | `aud-graph-check` for the host (it compiles, and refuses a bad `--out`; it measures nothing here); the target binary comes from `audio/build-graph-check.sh` with the image SDK |
 | `//tests/system-ui:audio_ui_test`, `system_ui_test` | the System UI with the audio service; screenshots |
 | `//experience/...` | L8: the reference implementation, and `attention/` (the reducer, its test and a seeded order-independence test) |
 | `//tests/smoke`, `feature`, `lifecycle`, `//tools/feature:generator_test` | IVI Core, the feature generator, app lifecycle |
 
 ### Mutations and fuzzing (not part of `scripts/ci`)
 
-- `python3 audio/mutate.py` reverts one rule at a time in `audio/Policy.cpp`, runs the test and expects it to fail. `--ui` does the same for the System UI wiring, `--pw` for the PipeWire backend, `--check` for `aud-graph-check`'s verdict. It exits 0 when every mutation is killed. Run it after changing a rule. The source is restored afterwards. Do not run two at once in the same checkout.
+- `python3 audio/mutate.py` reverts one rule at a time in `audio/Policy.cpp`, runs the test and expects it to fail. `--ui` does the same for the System UI wiring, `--pw` for the PipeWire backend, `--check` for `aud-graph-check`'s verdict. It exits 0 when every mutation is killed. Run it after changing a rule. The source is restored afterwards. Do not run two at once in the same checkout, nor beside `scripts/ci host`: use a second worktree (`git worktree add --detach <dir> HEAD`), which has its own Bazel output. All fourteen `--pw` mutations took a few minutes there.
 - `experience/attention/fuzz-sanitizers.sh [clang++]` builds `fuzz.cpp` with clang's libFuzzer under ASan and UBSan (`-runs=10000 -max_len=400 -seed=42`), outside the pinned toolchain. The hosted job `.github/workflows/fuzz.yml` runs it nightly and on changes under `experience/attention/`. Locally, clang 14 once ended an injected bug with a bare SIGSEGV instead of a sanitizer report, which still counts as a failure.
 
 ### Artifacts
