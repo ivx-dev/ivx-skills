@@ -8,17 +8,19 @@ Read first: `ivx-hmi` `ivi-core/README.md`: the installed layout, every key of `
 
 ## Make a view
 
-1. Copy the pattern of `tests/plugin/view/` and the `view()` function in `tests/plugin/CMakeLists.txt`: `Panel.qml` (full), `Card.qml` (Home), a `qmldir`, one C++ file with the plugin metadata.
+1. Copy `plugins/web-radio/` in `ivx-hmi`, a complete view: `Panel.qml` (full), `Card.qml` (Home), a `qmldir`, one C++ file with the plugin metadata, `CMakeLists.txt`, `BUILD.bazel`. Its test is `tests/web-radio/ui.cpp`.
 2. Draw `model.state` and nothing else. Show `model.available === false` as "may be old", not as "stopped": the module can still be playing.
 3. List each route the view calls in `view.ui`. `/ui/state` and `/ui/events` are Core's.
-4. An answer to a call does not change `state`; the event of the change does.
+4. An answer to a call does not change `state`; the event of the change does. Show the control as pending until then. A refusal brings no event: show it from the answer, also while something plays, and take it away after a while.
+5. Draw names and messages with `textFormat: Text.PlainText`: they come from outside.
+6. A state the view does not know gets no words of its own: a later module may send one.
 
 ## See it load
 
     scripts/bazel test --lockfile_mode=error //tests/plugin/...
     ivx-system-ui --plugins DIR --services DIR --sockets DIR        # defaults: the image's directories
 
-`plugin_ui_test` leaves two screenshots in its test outputs and in `reports/system-ui/`. Without a real plugin host, use `tests/plugin/fake_host.cpp`: it listens on a socket and does what its stdin says (`state JSON`, `event JSON`, `answer 409 JSON`, `mode close`, `drop`, …). It is built as `//tests/plugin:fake_host`.
+`plugin_ui_test` leaves two screenshots in its test outputs and in `reports/system-ui/`. Without a real plugin host, use `tests/plugin/fake_host.cpp`: it listens on a socket and does what its stdin says (`state JSON`, `event JSON`, `answer 409 JSON`, `on /ui/stations 200 JSON`, `mode close`, `drop`, …). It is built as `//tests/plugin:fake_host`.
 
 Core prints why a plugin was skipped or refused on stderr, one line each. One that loads and then fails has its reason in `Registry::error()`.
 
@@ -46,3 +48,5 @@ A test that drives two channels at once (a socket and a stdin) needs a control w
 | the card is not on Home | its region has no free slot: `media` has one, and the lowest `order` gets it | another region, or a lower `order` |
 | the port answers `Refused`, `UnknownApp` | the process is not in `nina-plugin@NAME.service`, or the service refused the plugin when it started | the service's stderr says `not used: plugin NAME: why` |
 | `UnknownStream` on `RegisterStream` | the part is not in the plugin's manifest or not in `/etc/ivx/services.d` | both are read when `ivx-audiod` starts: restart it after a change |
+| the card or panel does not load: `Cannot assign a value to a signal` | a QML property named `on` and a capital (`onAccent`) is read as a signal handler | another name |
+| the launcher says `NAME: failed` | the view's QML or library did not load; the plugin itself may still play | `Registry::error()` has the reason; a press tries again |
