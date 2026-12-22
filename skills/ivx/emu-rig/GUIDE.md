@@ -99,7 +99,6 @@ A module in `cases/` with `ID`, `TITLE`, `TARGETS` (`{"vm"}`, `{"board"}` or bot
 | E02 to E04 NOT_RUN, artifact missing | no `aud-graph-check` whose `.sha256` matches under `IVX_ARTIFACTS`, or the build is another machine's (E04 needs aarch64) | Pass `--artifact NAME=PATH@COMMIT`, or ask its owner (ivx-plugin) for the build |
 | A FAIL you want to look into | — | The last failing boot's disk is kept in `reports/emu/last-failed-overlay/` (`FROM` names its run). Boot it read-only, never over the shared instance |
 | NOT_RUN, "no free slot of … (PORTS.md)" | other rig runs hold every slot | Wait for them, or see `PORTS.md`. Never stop `ivxemu.service`: it is shared, and the rig never touches it |
-
 | NOT_RUN, `FileNotFoundError … vm-events.jsonl` | two runs started in the same second share a run directory, and one removes the other's | Start them a second or more apart |
 | E03 FAILs on some boots, "prompt granted by AUD", levels 0.0000 | from `…-20261222192532` on the image's own `ivx-audiod` writes volumes too | Until the case stops it itself: `--prepare 'systemctl stop ivx-audiod'` |
 
