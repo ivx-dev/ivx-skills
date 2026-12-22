@@ -114,6 +114,12 @@ For measuring in the guest instead, `pipewire-tools` is in the image: `pw-dump` 
 
 The shared instance shows the guest in a GTK window at 1280×400@60 (`Virtual-1`). A headless guest has no window; `Vm.screenshot()` returns a PPM of the framebuffer through QMP all the same.
 
+## Theia in the guest
+
+- The supervisor starts only when the guest has an identity (`/etc/theia/pki`, `ivxemu.pki provision`) and etcd answers.
+- **`systemctl is-active theia-supervisor` proves nothing.** One service that crashes four times within 5 s makes the supervisor stop all of them and stay active with none. Count the processes: 13 on this image.
+- **Do not test a configuration change at run time without checking PER first.** With the image's etcd client (0.15.4), a PER that started without etcd logs `store: etcd @ …` all the same, answers `(absent)`, and delivers no change until it is restarted (`s-e6ae0573`). Its log is `/tmp/theia/per.log`. Theia's fix is not in the image yet.
+
 ## Slow, flaky, not known
 
 - Boot to ssh: 5.6 s after QEMU's start, `wireplumber@audio` active 0.3 s later (one headless boot of image `…-20261222152314`, 22 December, machine lightly loaded). The 240 s and the extra 20 s above are generous.
