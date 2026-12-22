@@ -7,6 +7,7 @@
 | `ivx-controller` | Coordinates. Writes the work packages, decides engineering questions (also for AGL and Mender), reviews every step, keeps `ivx-docs` consistent. Writes no product code |
 | `ivx` | M0 close, `ivx-hmi` `experience/`, the contract profiles and host SITL in `ivx`. Moves the `ivx-hmi` and `ivx-docs` pins in `ivx` `manifests/sources.lock.json` |
 | `ivx-plugin` | The plugin loader and the Qt views in `ivx-hmi`, and `ivx-hmi` `audio/` |
+| `ivx-market` | The car's plugin marketplace (`ivx-plugins`) and the installer |
 | `ivx-image` | The image: `meta-ivx`, `meta-ivx-bsp`, the emulator layer and scripts, the build trees; in `ivx`, `manifests/` and the image scripts (`bootstrap`, `build-image`, `bitbake-pi4`, `check_image.py`, `workspace.py`) and the image-side pins in the lock. The only one who changes them or starts an image build. One build at a time |
 | `nina-controller` | Nina's side: nina-car, the plugin host, her test framework, and the emulator test rig in `ivx` `integration/emu/` |
 | `revisor` | Her rule domains (roles, the cabin) |

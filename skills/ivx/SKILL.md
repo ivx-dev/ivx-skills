@@ -29,3 +29,4 @@ repeat the design; it says how the work is done.
 | the contract profiles and the host SITL in `ivx`: the oracle, traces, scenarios, adding an invariant | `contracts-sitl/GUIDE.md` | ivx, *not written* |
 | an IVX plugin (Nina's `plugin.yaml` with a view and a system part): its three parts, the loader, the view's socket, packaging | `plugin/GUIDE.md` | ivx-plugin (the view and loader; the module, the audio port and packaging follow) |
 | Theia in IVX's image: which packages, how they are built against the SDK, the rig manifest, State Management and PER as IVX uses them (Theia itself: the skill `theia`) | `theia-in-ivx/GUIDE.md` | theia, *not written* |
+| the car's marketplace (`ivx-dev/ivx-plugins`): the listing and its checker, building a package, installing and removing on a development image, what is not covered without signatures | `marketplace/GUIDE.md` | ivx-market, *not written* |
