@@ -124,6 +124,10 @@ The shared instance shows the guest in a GTK window at 1280×400@60 (`Virtual-1`
 
 ## Theia in the guest
 
+- The services log to `/tmp/theia/<service>.log` in the guest; only the supervisor's own lines are in the journal.
+- From image `…20261222183500` on, a child over its restart budget ends the supervisor and systemd brings the whole stack back in about 4 s. Before, the unit stayed active with no children.
+- The guest has no `pkill`; use `killall` or `kill $(pidof …)`.
+- PER delivers a config change only to a subscriber named in `/opt/theia/netgraph.json`, and the image has no such file (open on `s-e6ae0573`).
 - The supervisor starts only when the guest has an identity (`/etc/theia/pki`, `ivxemu.pki provision`) and etcd answers.
 - **`systemctl is-active theia-supervisor` proves nothing.** One service that crashes four times within 5 s makes the supervisor stop all of them and stay active with none. Count the processes: 13 on this image.
 - **Do not test a configuration change at run time without checking PER first.** With the image's etcd client (0.15.4), a PER that started without etcd logs `store: etcd @ …` all the same, answers `(absent)`, and delivers no change until it is restarted (`s-e6ae0573`). Its log is `/tmp/theia/per.log`. Theia's fix is not in the image yet.

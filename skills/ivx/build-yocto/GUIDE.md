@@ -37,7 +37,7 @@ Say on the subject that a build starts, and when it ends: one at a time on this 
 
     export IVX_WORKSPACE=/bigdata/work/ivx-agl/work IVX_BUILD_DIR=/bigdata/work/ivx-emu/build-emu
     export DL_DIR=/bigdata/work/ivx-agl/downloads SSTATE_DIR=/bigdata/work/ivx-emu/sstate
-    export IVX_SSTATE_MIRRORS=/bigdata/work/ivx-agl/sstate IVX_THEIA_DIST=/bigdata/work/ivx-emu/theia-dist
+    export IVX_SSTATE_MIRRORS=/bigdata/work/ivx-agl/sstate IVX_THEIA_DIST=/bigdata/work/ivx-emu/theia-dist-075a4025
     scripts/bootstrap emu
     scripts/build-image emu --fetch-layers               # once per lock
     nice scripts/build-image emu --build                 # the image
@@ -87,9 +87,9 @@ Use it from a clean environment. The installer's own post-relocate step failed t
 
 ## Theia in the image
 
-The image takes Theia's own RPMs unchanged from `/bigdata/work/ivx-emu/theia-dist/` (`rpm/`, `ota/`, `manifest/`); `meta-ivx-emu/recipes-theia/` unpacks them. Where each part comes from:
+The image takes Theia's own RPMs unchanged from `/bigdata/work/ivx-emu/theia-dist-075a4025/` (one directory per Theia commit; `theia-dist/` holds `8271ece`, for images up to `…173253`) (`rpm/`, `ota/`, `manifest/`); `meta-ivx-emu/recipes-theia/` unpacks them. Where each part comes from:
 
-- `rpm/`: `bazel build --config=agl //packaging/theia:rpms` against this SDK, in `/bigdata/work/ivx-emu/theia-rpm`, branch `target/agl` at `8271ece`. x86_64 only. Pushed as a branch to `perotheia/theia` on 22 December, not merged; **none of Theia's own tests had run on it then** (`s-e6ae0573`, agent `theia`).
+- `rpm/`: from `/bigdata/work/ivx-emu/theia-rpm-075a4025`, a clone of `perotheia/theia` at `target/agl` `075a4025` (Theia's main merged in): `THEIA_AGL_SDK=/bigdata/work/ivx-emu/sdk`, `. ./env.sh`, `bazel build --config=agl --jobs=10 //packaging/theia:rpms`. Bazel 9.1.0 is needed (`/bigdata/work/.ivx-work/tools/`), and the `.venv` needs `nanopb`, `protobuf` and `build` beside `artheia`. About 4 min. x86_64 only
 - `ota/`: byte-equal to `platform/runtime/ota` at that commit.
 - `manifest/`: its command was not recorded. `theia manifest services --out DIR` at that commit gives the same content, except that the image's copy starts `rds` (no `run_on_start: false`), which the emulator's `test_base.py` expects, and one label in `config-defaults.json` (`package`). `--out` also writes development certificates: do not copy those.
 
