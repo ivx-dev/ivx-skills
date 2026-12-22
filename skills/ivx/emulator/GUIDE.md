@@ -1,0 +1,121 @@
+# The emulator
+
+The task: run the IVX image under QEMU on the build machine, reach the guest, read what it does, measure what it plays, and leave the shared instance alone. Owner of the emulator code and layer: `ivx-image`. The test rig built on it (`ivx` `integration/emu/`) is `emu-rig/GUIDE.md`.
+
+Read first: `/bigdata/work/ivx-emu/emu/README.md` (the panel, the console, the vehicle signals, the factory base, as the Android Emulator's counterparts).
+
+Written by `ivx` from what it ran on the build machine (`pascal`), 21–22 December 2026. Every path is that machine's.
+
+## What it is made of
+
+`/bigdata/work/ivx-emu/emu/` is local git with **no remote** (head `4881039`). Its venv is `.venv/` (`grpcio grpcio-tools PySide6 kuksa-client pytest`).
+
+| Part | What |
+|---|---|
+| `ivxemu/vm.py` | `VmConfig` and `Vm`: QEMU with a qcow2 overlay on a base image that is never written, QMP, the serial log, ssh, screenshots (QMP `screendump`), the HDA line out |
+| `ivxemu/service.py` | the control service (gRPC, `127.0.0.1:50070`) and the text console (`127.0.0.1:50071`); owns **one** `Vm` |
+| `ivxemu/client.py` | the test library (`Emulator`) over that service |
+| `ivxemu/panel.py` | the toolbar and extended-controls window (PySide6), a client of the service |
+| `ivxemu/godwit.py` | an emulated Godwit dial, USB HID over usb-redir (ports 4011, 4012) |
+| `ivxemu/vehicle.py` | the link to the FlexRay gateway stand-in in the guest (virtio-serial, port 4013) and VSS readback |
+| `ivxemu/pki.py`, `ivxemu/fleet.py` | the dev fleet CA and provisioning; the local Mender server |
+| `ivxemu/console.py`, `qmp.py` | console protocol; QMP client |
+| `proto/ivxemu/v1/emulator.proto`, `ivxemu/v1/` | the service's API and its generated stubs |
+| `tests/` | pytest against a running service: vehicle, dials, display, factory base; `tests/guest/` runs in the guest |
+| `run-agl.sh` | the first experiment: plain AGL 22.0.1 under KVM at 1280×400, no IVX layers. Not used now |
+
+The guest side is the `meta-ivx-emu` layer (`build-yocto/GUIDE.md`).
+
+`/bigdata/VM/agl-qemu/` holds the images and run directories:
+
+| Path | What |
+|---|---|
+| `ivx-emu.wic`, `bzImage-ivx-emu.bin` | the shared instance's base image (raw, written 21 December 21:46, by its time from the `build-14` image; how it was converted is not recorded) and kernel, the `VmConfig` defaults |
+| `run/` | the shared instance's overlay (`disk.qcow2`), `qemu.log`, `serial.log`, KUKSA CA |
+| `aud-run/` | a private instance's run directory (AUD-EXP-P07) |
+| `service.log` | the shared service's output |
+| `agl-qt.wic`, `agl-ivi-demo-qt-qemux86-64.wic.zst`, `bzImage-qemux86-64.bin`, `run-agl.sh`, `run-ivx-emu.sh` | the plain-AGL experiment; not used by the IVX image |
+
+## The shared instance: do not touch
+
+One control service runs on this machine, started from `emu/` as `.venv/bin/python -m ivxemu.service`, logging to `/bigdata/VM/agl-qemu/service.log`, on ports 50070 (gRPC) and 50071 (console). Its VM uses `ivx-emu.wic` and `run/`, ssh on 2222, forwards 17700 (Theia com), 15555 (Databroker), 14014 (flexgw TCP), dials 4011 and 4012, flexgw 4013, and a GTK window on the desktop.
+
+- Restarting or changing the service needs the project owner's word.
+- The owner closes the emulator window; do not.
+- `pytest` in `emu/tests` goes through this service: **it starts the shared VM, fresh unless `IVXEMU_KEEP=1`**. A fresh start discards the shared overlay. Say on your subject before you run the suite.
+- Do not take screenshots of the desktop or the root window. Use QMP `screendump` (`Vm.screenshot()`), which reads the guest's own framebuffer.
+
+## A guest of your own
+
+For anything that boots a different image or must not disturb the shared one, start a private `Vm` with its own run directory and ports. This is how AUD-EXP-P07 ran (three boots, 22 December):
+
+```python
+import os, subprocess, sys, time
+sys.path.insert(0, "/bigdata/work/ivx-emu/emu")
+from ivxemu.vm import Vm, VmConfig
+
+DEPLOY = "/bigdata/work/ivx-emu/build-qemux86-64/tmp/deploy/images/qemux86-64"
+IMAGE = f"{DEPLOY}/agl-ivi-demo-qt-ivx-emu-20261222152314.wic.vmdk"
+cfg = VmConfig(image=IMAGE, kernel=f"{DEPLOY}/bzImage-qemux86-64.bin",
+               run_dir="/bigdata/VM/agl-qemu/aud-run", display="none", gpu="virtio-vga",
+               ssh_port=2232, forwards={}, dial_ports={}, flexgw_port=4093, audio="wav")
+os.makedirs(cfg.run_dir, exist_ok=True)
+if os.path.exists(cfg.overlay):
+    os.unlink(cfg.overlay)
+# vm.py creates the overlay with "-F raw"; a .wic.vmdk needs its own format:
+subprocess.run(["qemu-img", "create", "-q", "-f", "qcow2", "-F", "vmdk", "-b", IMAGE, cfg.overlay], check=True)
+vm = Vm(cfg, lambda src, kind, detail: print(f"[{src}] {kind} {detail}", flush=True))
+vm.start()
+for _ in range(240):
+    if vm.ssh_ready():
+        break
+    time.sleep(1)
+time.sleep(20)            # PipeWire and WirePlumber come up after ssh
+rc, out, err = vm.exec("systemctl is-active pipewire wireplumber", timeout=60)
+vm.stop()
+```
+
+- Pick ports nobody uses: the shared instance has 2222, 4011–4014, 14014, 15555, 17700; P07 used ssh 2232 and flexgw 4093. `forwards={}` and `dial_ports={}` leave out the forwards and dials.
+- `display="none"` needs `gpu="virtio-vga"` (the GL device needs a display).
+- The run directory is about 6 MB after a boot: the overlay holds only the guest's writes. Delete it when you are done with it.
+- `qemu.log` then says "Unable to connect character device flexgw: … Connection refused": nothing listens on the flexgw port without the service. It is harmless; the guest boots.
+
+How it worked: `ssh_ready()` true, and `serial.log` ends with `qemux86-64 login:`.
+
+## Reaching the guest
+
+The image has `root` without a password and no key (the AGL demo image's development setting; acceptable for the emulator only). `Vm.exec()` runs:
+
+    ssh -q -p <ssh_port> -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+        -o ConnectTimeout=5 -o BatchMode=yes root@127.0.0.1 '<command>'
+
+Copy files with `scp -P <ssh_port>` and the same `-o` options. Do not depend on there being no key: take the ssh options from the target's configuration, so a later image with a key still works.
+
+## Reading units and logs
+
+    systemctl --no-pager --plain list-units 'pipewire*' 'wireplumber*'
+    systemctl is-enabled agl-service-audiomixer; systemctl is-active agl-service-audiomixer
+    journalctl -b --no-pager -u <unit>      # not run by ivx in this form
+    cat /proc/asound/cards
+
+The guest's console output is `<run_dir>/serial.log` on the host; QEMU's own is `<run_dir>/qemu.log`. Read unit names from the guest; do not assume them.
+
+## The speaker: HDA line out to a WAV
+
+`VmConfig.audio="wav"` (the default since emulator `4881039`) adds
+
+    -audiodev wav,id=snd0,path=<run_dir>/speaker.wav -device ich9-intel-hda -device hda-output,audiodev=snd0
+
+The guest sees one HDA card. With the image's WirePlumber, its default sink is `alsa_output.pci-0000_00_03.0.analog-stereo`. Everything the guest plays to it is written to `speaker.wav` on the host, so levels can be measured outside the guest. Read it after `vm.stop()`: that is how it was read for P07, after QEMU closed the file. `audio="none"` leaves the card out. The shared instance runs an older `vm.py` without the card, until its service is restarted (owner's word).
+
+For measuring in the guest instead, `pipewire-tools` is in the image (`pw-dump`, `pw-cli`, `pw-record`; `pw-cat` is not installed). See `audio-graph/GUIDE.md`.
+
+## Display
+
+The shared instance shows the guest in a GTK window at 1280×400@60 (`Virtual-1`). A headless guest has no window; `Vm.screenshot()` returns a PPM of the framebuffer through QMP all the same.
+
+## Slow, flaky, not known
+
+- Boot to ssh: well under the 240 s the loop allows. P07 waited 20 s more for the audio session. Not timed precisely.
+- The tests in `emu/tests` were last run on 21 December, against the shared service. Their state on the current image is **not known**.
+- Snapshots, `Vm.reset()` and the panel's VM page: not used by `ivx` beyond the panel's first tests.

@@ -21,7 +21,7 @@ repeat the design; it says how the work is done.
 | build and test ivx-hmi and ivx with Bazel: the entry points (`scripts/bazel`, `scripts/ci`), the Qt 6.12 toolchain, the hosted runs, artifacts, what breaks | `build-bazel/GUIDE.md` | ivx, *not written* |
 | build the AGL image with Yocto: the layers and their pins, the build trees on the build machine, starting a build and how long it takes, the SDK, adding a recipe, what breaks | `build-yocto/GUIDE.md` | ivx |
 | **Running** | | |
-| the emulator: what it is made of, starting and stopping a guest, reaching it, the shared service and what may not be touched, the speaker capture, reading the guest's units and logs | `emulator/GUIDE.md` | ivx, *not written* |
+| the emulator: what it is made of, starting and stopping a guest, reaching it, the shared service and what may not be touched, the speaker capture, reading the guest's units and logs | `emulator/GUIDE.md` | ivx |
 | the emulator test rig (`ivx` `integration/emu/`): its cases, running one, reading its evidence, adding a case | `emu-rig/GUIDE.md` | nina-controller, *not written* |
 | the bench board (Raspberry Pi 4): reaching it, what is on it, the display slice, flashing | `board-pi4/GUIDE.md` | ivx-image, *not written* |
 | **Subsystems** | | |
