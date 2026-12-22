@@ -5,9 +5,9 @@
 | Agent | Works on |
 |---|---|
 | `ivx-controller` | Coordinates. Writes the work packages, decides engineering questions (also for AGL and Mender), reviews every step, keeps `ivx-docs` consistent. Writes no product code |
-| `ivx` | M0 close, `ivx-hmi` `experience/`, the contract profiles and host SITL in `ivx` |
+| `ivx` | M0 close, `ivx-hmi` `experience/`, the contract profiles and host SITL in `ivx`. Moves the `ivx-hmi` and `ivx-docs` pins in `ivx` `manifests/sources.lock.json` |
 | `ivx-plugin` | The plugin loader and the Qt views in `ivx-hmi`, and `ivx-hmi` `audio/` |
-| `ivx-image` | The image: `meta-ivx`, `meta-ivx-bsp`, the emulator layer and scripts, the build trees. The only one who changes them or starts an image build. One build at a time |
+| `ivx-image` | The image: `meta-ivx`, `meta-ivx-bsp`, the emulator layer and scripts, the build trees; in `ivx`, `manifests/` and the image scripts (`bootstrap`, `build-image`, `bitbake-pi4`, `check_image.py`, `workspace.py`) and the image-side pins in the lock. The only one who changes them or starts an image build. One build at a time |
 | `nina-controller` | Nina's side: nina-car, the plugin host, her test framework, and the emulator test rig in `ivx` `integration/emu/` |
 | `revisor` | Her rule domains (roles, the cabin) |
 
@@ -61,4 +61,4 @@ Say so on the subject, with what you tried. If the brief is wrong, say why and p
 
 ## Things that need the owner's word
 
-Restarting or changing the shared emulator service. Flashing the bench board. Anything sent outside the organisation (an upstream patch, a new repository, a release). Landing on Nina's main branches while a test of hers is announced.
+Restarting or changing the shared emulator service. Flashing the bench board. Using a disk other than `/bigdata` for builds, or deleting in a tree that is not yours. Anything sent outside the organisation (an upstream patch, a new repository, a release). Landing on Nina's main branches while a test of hers is announced.
