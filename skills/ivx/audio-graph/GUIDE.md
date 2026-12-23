@@ -76,6 +76,8 @@ Through `ivx-audiod` on the emulator image `…-20261222173253` (one boot, mpd i
   - `node.stream.restore-props = false`, so a restored volume or mute is never a second writer (AGL's profiles are already stateless; this says it again);
   - the hook, required in the `policy` profile.
 - `/usr/share/wireplumber/scripts/ivx/mute-new-streams.lua`: on `node-added` for `Stream/Output/Audio`, it sets `Props mute=true` unless the node has a link group or `media.role` `Loopback`. An application that plays before asking is not heard. Checked with no AUD running: a plain stream was muted within 10 ms (`aud-graph-check --hook-check`).
+  - **The hook comes late.** It mutes milliseconds after the node appears, and once 0.275 s after. Until `ivx-hmi` `8331b9f` AUD had by then unmuted a granted stream, and the hook silenced it again until AUD put it back: 10 of 12 runs with the hook, 0 of 12 without it, 0 of 12 with `restore-props = true` and no hook (so WirePlumber's restore is not the writer). Since `8331b9f` AUD is told of a stream only when that mute is on the graph, and `aud-graph-check` fails on a mute by the hook that is not the stream's first change. In one guest: 16 of 16 runs PASS, 16 of 16 FAIL with the wait taken out.
+  - To see it write, change its `Log.info` to `Log.warning` in the guest and restart `wireplumber@policy`; the lines are in the journal. Debug logging of PipeWire and WirePlumber slows the guest so much that the tool's level checks fail.
 
 `meta-ivx` also disables `agl-service-audiomixer` (`SYSTEMD_AUTO_ENABLE = "disable"`), the other writer on volumes. Check on the guest: `systemctl is-enabled agl-service-audiomixer` → `disabled`; `is-active` → `inactive` (exit 3).
 
