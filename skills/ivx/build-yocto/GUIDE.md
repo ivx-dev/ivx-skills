@@ -4,7 +4,7 @@ The task: build `agl-ivi-demo-qt` (AGL Vimba 22.0.1) with the IVX layers, for th
 
 Read first: `meta-ivx` `README.md` (what each recipe is for), and IVX-PLT-003 in `ivx-docs` (image composition and OTA).
 
-Written from the builds run on the build machine (`pascal`), 21–22 December 2026: the first ones by `ivx`, the pinned build by `ivx-image`. Every path below is that machine's.
+Written from the builds run on the build machine (`pascal`), 21–23 December 2026: the first ones by `ivx`, the pinned build by `ivx-image`. Every path below is that machine's.
 
 ## The rule
 
@@ -29,7 +29,7 @@ All in `ivx` `manifests/sources.lock.json`; profile `emu` or `pi4`.
 | Mender client | `meta-mender` | `emu` profile only |
 | Theia's packages | not a layer: `manifests/theia-emu.json` | source commit and the SHA-256 of each file |
 
-`ivx-image` moves these pins; `ivx` moves `ivx-hmi` and `ivx-docs`. Each lock digest has its own checkout under `$IVX_WORKSPACE/<digest>/` (about 600 MB), so a pin change never alters sources another build reads. **Any change of the lock**, also a pin the image does not use, needs `scripts/bootstrap` and `--fetch-layers` again before the next build.
+We work on the mains (the owner, 23 December): `scripts/lock-mains` in `ivx` moves the lock, and the Theia commits in `MODULE.bazel`, to today's mains of our repositories; the lock then says what an image was built from. Run `scripts/ci host` before you push it. Each lock digest has its own checkout under `$IVX_WORKSPACE/<digest>/` (about 600 MB), so a pin change never alters sources another build reads. **Any change of the lock**, also a pin the image does not use, needs `scripts/bootstrap` and `--fetch-layers` again before the next build.
 
 ## Starting a build
 
@@ -37,14 +37,14 @@ Say on the subject that a build starts, and when it ends: one at a time on this 
 
     export IVX_WORKSPACE=/bigdata/work/ivx-agl/work IVX_BUILD_DIR=/bigdata/work/ivx-emu/build-emu
     export DL_DIR=/bigdata/work/ivx-agl/downloads SSTATE_DIR=/bigdata/work/ivx-emu/sstate
-    export IVX_SSTATE_MIRRORS=/bigdata/work/ivx-agl/sstate IVX_THEIA_DIST=/bigdata/work/ivx-emu/theia-dist-075a4025
+    export IVX_SSTATE_MIRRORS=/bigdata/work/ivx-agl/sstate IVX_THEIA_DIST=/bigdata/work/ivx-emu/theia-dist-520ed977
     scripts/bootstrap emu
     scripts/build-image emu --fetch-layers               # once per lock
     nice scripts/build-image emu --build                 # the image
     nice scripts/build-image emu --build --sdk           # its SDK
     nice scripts/build-image emu --build --recipe mpd    # one recipe
 
-The default is 8 BitBake threads and `-j 12`. Keep it: the Pi 4 runs with 16 and `-j 16` were interrupted on an overloaded machine.
+The default is 8 BitBake threads and `-j 12`. Keep it: the Pi 4 runs with 16 and `-j 16` were interrupted on an overloaded machine. When the owner's Windows machine runs (32 GB), bound the build: `BB_NUMBER_THREADS=6 PARALLEL_MAKE="-j 8"` inside `systemd-run --user --scope -p MemoryMax=8G`.
 
 `$IVX_BUILD_DIR/conf` is generated on every run: **a change made there by hand is lost**. A setting belongs in a layer (`meta-ivx-emu/conf/ivx-emu.inc`), or, if it is the machine's, in `scripts/check_image.py`.
 
@@ -66,7 +66,9 @@ After removing a recipe, compare the package list with the last image's (`diff` 
 
 `meta-ivx` `dynamic-layers/qt6-layer/recipes-ivx/ivx-hmi/` builds `ivx-hmi` through its own `CMakeLists.txt`, with the image's compiler and libraries. Bazel's output is for the workstation (an Ubuntu sysroot, x86-64 only) and does not go into the image.
 
-- **To move it**: change `SRCREV` in `ivx-hmi_git.bb` to a commit on `ivx-hmi` main whose CI is green. This is not `ivx`'s own `ivx-hmi` pin, which is for the host build and SITL.
+- **To move it**: `scripts/lock-mains`. `build-image` puts the lock's commit in place of `SRCREV` for `ivx-hmi`, `ivx-plugin-tool`, `theia-node` and `artheia-native` (`check_image.py`, `OWN`). The `SRCREV` in the recipes is only for a build without `ivx`; keep it on a commit that builds.
+- It is built with `-DIVX_THEIA=ON`: `theia-node` brings Theia's runtime as static libraries and a CMake package, `artheia-native` the generator, for the build machine only.
+- `ivx-plugin-web-radio` is the radio: `/usr/share/ivx/plugins/web-radio` (view, `nina/`) and `/usr/libexec/ivx/web-radio` (its process). A further plugin: `ivx_plugin(...)` in `ivx-hmi` `plugins/plugin.cmake`, a package here with `INSANE_SKIP` `libdir` for its view, and a group of its own in `meta-ivx-emu` `theia-rig/files/plugins.json`.
 - Packages: `ivx-system-ui`, `ivx-audiod` (in the image), `ivx-persona` (a test helper, in no image). Each program is one command line; the System UI's environment is `/etc/ivx/system-ui.env`. Keep it so: both are to move under Theia's supervisor (IVX-PLT-002 §4).
 - `IVX_AUDIO_BACKEND=service`. With `pipewire` the System UI would be a second writer beside `ivx-audiod`.
 - The configure step stops if agl-compositor's protocol files are not found: without them the System UI would build and run, but as an ordinary window.
@@ -88,7 +90,7 @@ Also under `/bigdata/work/ivx-emu/`, not part of the image build: `mender-server
 
 What: AGL's standard SDK for this image (`populate_sdk`), with Qt, PipeWire, gRPC and protobuf for the target, and the cross GCC 15.3.0. Used to build target tools outside BitBake (`aud-graph-check`, Theia's RPMs).
 
-The newest is `/bigdata/work/ivx-emu/sdk-20261223b` (from `ivx` `b6f1dbe`): what `sdk-20261223` has, and WAMR 2.4.6 (`find_package(iwasm)`, target `iwasm::vmlib`, and `Threads::Threads` beside it; run on the build machine with a small module). **Link with `-Wl,-z,noexecstack` in it**: its `libiwasm.a` was built before `meta-ivx` `c94a7f1` and gives a program an executable stack. `readelf -lW PROGRAM | grep GNU_STACK` must say `RW`, not `RWE`.
+The newest is `/bigdata/work/ivx-emu/sdk-20261223b` (from `ivx` `b6f1dbe`). It still has WAMR, which no image has since the plugin's lower part became a native node: do not use it. It has no `theia-node` package.
 
 Before it: `/bigdata/work/ivx-emu/sdk-20261223`: with `qsb`, and the generators for Protobuf and gRPC (Qt's `qtprotobufgen` and `qtgrpcgen`, `protoc-gen-nanopb`, `grpc_cpp_plugin`); a small project that uses them is in `/bigdata/work/ivx-emu/sdk-example`. `sdk-20261222` has no such generators and stays for the packages whose hash was made with it. The older `/bigdata/work/ivx-emu/sdk` stays until nobody names it (Theia's RPMs below were built with it). Unset `LD_LIBRARY_PATH` first. gRPC's CMake package does not configure in it (c-ares looks for `/include`): take gRPC through pkg-config. Rebuild it after a change to what the image carries that a tool links against.
 
@@ -104,13 +106,26 @@ Each image has a key of its own, made when it is put together and never kept (`m
 
 ## Theia in the image
 
-The image takes Theia's own RPMs unchanged from `/bigdata/work/ivx-emu/theia-dist-075a4025/` (one directory per Theia commit; `theia-dist/` holds `8271ece`, for images up to `…173253`) (`rpm/`, `ota/`, `manifest/`); `meta-ivx-emu/recipes-theia/` unpacks them. Where each part comes from:
+The image takes Theia's own RPMs unchanged from `/bigdata/work/ivx-emu/theia-dist-<commit>/` (`rpm/`, `ota/`, `manifest/`; one directory per commit of Theia's main, now `520ed977`); `meta-ivx-emu/recipes-theia/` unpacks them. Where each part comes from:
 
-- `rpm/`: from `/bigdata/work/ivx-emu/theia-rpm-075a4025`, a clone of `perotheia/theia` at `target/agl` `075a4025` (Theia's main merged in): `THEIA_AGL_SDK=/bigdata/work/ivx-emu/sdk`, `. ./env.sh`, `bazel build --config=agl --jobs=10 //packaging/theia:rpms`. Bazel 9.1.0 is needed (`/bigdata/work/.ivx-work/tools/`), and the `.venv` needs `nanopb`, `protobuf` and `build` beside `artheia`. About 4 min. x86_64 only
+- `rpm/`: from the clone `/bigdata/work/ivx-emu/theia-rpm-4fde5217` (the name is of its first commit; it is moved, so that Bazel's cache is kept). The AGL toolchain and the RPM rule are only on Theia's branch `target/agl`, so main is merged into it locally, not pushed. Then `THEIA_AGL_SDK=/bigdata/work/ivx-emu/sdk`, `. ./env.sh`, `bazel build --config=agl --jobs=8 //packaging/theia:rpms`: 2.5 min from nothing, 10 s after a change to the supervisor. Its submodule `artheia` must be at the commit that main names. The `.venv` needs `nanopb`, `protobuf` and `build` beside `artheia`. x86_64 only.
 - `ota/`: byte-equal to `platform/runtime/ota` at that commit.
-- `manifest/`: its command was not recorded. `theia manifest services --out DIR` at that commit gives the same content, except that the image's copy starts `rds` (no `run_on_start: false`), which the emulator's `test_base.py` expects, and one label in `config-defaults.json` (`package`). `--out` also writes development certificates: do not copy those.
+- `manifest/`: `theia manifest services --out DIR`, without `zonal/` and without `certs/` (development certificates: do not copy them), and with `run_on_start: false` taken from `rds`, which the emulator's `test_base.py` expects to run.
+- The plugins' groups are added by `theia-rig` (`files/plugins.json`): one group for each plugin with `on_limit: stop_group`, so that one that keeps dying is given up alone. A supervisor older than `520ed977` ignores the word and ends as a whole.
 
 After changing a file there, update `manifests/theia-emu.json` in the same step, or the build refuses.
+
+## A Go program (Nina's core)
+
+`meta-ivx` `recipes-nina/nina-car-core`. The Go modules are pinned by SHA-256 in `nina-car-core-go-mods.inc`, which BitBake writes: `bitbake -c update_modules nina-car-core` after `SRCREV` moves. In the `-licenses.inc` beside it name each `spdx=Unknown` by hand; the next run keeps it.
+
+- A build tag goes into `GOBUILDFLAGS` (the compiler) **and** `GO_INSTALL` (`update_modules`). With the tag in `GO_INSTALL` alone she builds, and ends at once in the image: "gRPC is not in this build".
+- `GO_DYNLINK = ""`, or the image gets Go's own shared library too.
+- Her two private libraries need `SKIP_FILEDEPS`: without it dnf refuses her in `do_rootfs`.
+
+## Trying it without KVM
+
+While VirtualBox runs, QEMU cannot start with KVM ("Device or resource busy"). A guest in software emulation boots in about half a minute and shows what works, not how fast: `subj cat s-63459f43 steps/step5/guest-b.py` starts one with `TCG=2`. Leave 8 GB of memory free. A new package can be tried in it before an image is built: copy the RPM in and `rpm -i` it.
 
 ## Adding or changing a recipe
 
