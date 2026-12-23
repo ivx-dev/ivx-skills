@@ -55,6 +55,8 @@ One report per step, in the subject, with:
 
 A test that cannot fail proves nothing: show a control (the wrong version, and that it fails) for what matters.
 
+Before you file a report, read every note on the subject since your last report (`subj show <sid>`, the whole tail, not a search for a word). A ruling that is on the subject counts as received. A search that finds nothing is not "no answer": a report that says it waits for an answer names the note that asked and says that no later note of the reviewer exists.
+
 The reviewer reruns what can be rerun and says what was not. Expect `changes` with reasons; answer each one.
 
 ## When you are stuck or disagree
