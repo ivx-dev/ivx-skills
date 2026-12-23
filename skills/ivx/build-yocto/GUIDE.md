@@ -119,9 +119,9 @@ After changing a file there, update `manifests/theia-emu.json` in the same step,
 
 `meta-ivx` `recipes-nina/nina-car-core`. The Go modules are pinned by SHA-256 in `nina-car-core-go-mods.inc`, which BitBake writes: `bitbake -c update_modules nina-car-core` after `SRCREV` moves. In the `-licenses.inc` beside it name each `spdx=Unknown` by hand; the next run keeps it.
 
-- A build tag goes into `GOBUILDFLAGS` (the compiler) **and** `GO_INSTALL` (`update_modules`). With the tag in `GO_INSTALL` alone she builds, and ends at once in the image: "gRPC is not in this build".
+- Her build tags are `grpc,nosherpa` (`NINA_TAGS`). A tag goes into `GOBUILDFLAGS` (the compiler) **and** `GO_INSTALL` (`update_modules`). With it in `GO_INSTALL` alone she builds, and ends at once in the image: "gRPC is not in this build". Without `nosherpa` she needs two ready-made speech libraries that the car does not use.
 - `GO_DYNLINK = ""`, or the image gets Go's own shared library too.
-- Her two private libraries need `SKIP_FILEDEPS`: without it dnf refuses her in `do_rootfs`.
+- A package with a private library that another of its files needs by a versioned name: `SKIP_FILEDEPS`, or dnf refuses it in `do_rootfs`.
 
 ## Trying it without KVM
 
