@@ -37,7 +37,7 @@ Say on the subject that a build starts, and when it ends: one at a time on this 
 
     export IVX_WORKSPACE=/bigdata/work/ivx-agl/work IVX_BUILD_DIR=/bigdata/work/ivx-emu/build-emu
     export DL_DIR=/bigdata/work/ivx-agl/downloads SSTATE_DIR=/bigdata/work/ivx-emu/sstate
-    export IVX_SSTATE_MIRRORS=/bigdata/work/ivx-agl/sstate IVX_THEIA_DIST=/bigdata/work/ivx-emu/theia-dist-520ed977
+    export IVX_SSTATE_MIRRORS=/bigdata/work/ivx-agl/sstate IVX_THEIA_DIST=/bigdata/work/ivx-emu/theia-dist-12b7ff0b
     scripts/bootstrap emu
     scripts/build-image emu --fetch-layers               # once per lock
     nice scripts/build-image emu --build                 # the image
@@ -106,7 +106,7 @@ Each image has a key of its own, made when it is put together and never kept (`m
 
 ## Theia in the image
 
-The image takes Theia's own RPMs unchanged from `/bigdata/work/ivx-emu/theia-dist-<commit>/` (`rpm/`, `ota/`, `manifest/`; one directory per commit of Theia's main, now `520ed977`); `meta-ivx-emu/recipes-theia/` unpacks them. Where each part comes from:
+The image takes Theia's own RPMs unchanged from `/bigdata/work/ivx-emu/theia-dist-<commit>/` (`rpm/`, `ota/`, `manifest/`; one directory per commit of Theia's main, now `12b7ff0b`); `meta-ivx-emu/recipes-theia/` unpacks them. Where each part comes from:
 
 - `rpm/`: from the clone `/bigdata/work/ivx-emu/theia-rpm-4fde5217` (the name is of its first commit; it is moved, so that Bazel's cache is kept). The AGL toolchain and the RPM rule are only on Theia's branch `target/agl`, so main is merged into it locally, not pushed. Then `THEIA_AGL_SDK=/bigdata/work/ivx-emu/sdk`, `. ./env.sh`, `bazel build --config=agl --jobs=8 //packaging/theia:rpms`: 2.5 min from nothing, 10 s after a change to the supervisor. Its submodule `artheia` must be at the commit that main names. The `.venv` needs `nanopb`, `protobuf` and `build` beside `artheia`. x86_64 only.
 - `ota/`: byte-equal to `platform/runtime/ota` at that commit.
