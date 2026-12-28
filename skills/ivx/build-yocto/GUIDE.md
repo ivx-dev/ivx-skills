@@ -54,10 +54,12 @@ Without them everything is compiled from nothing. Not tried on this machine.
 
     export IVX_WORKSPACE=$I/work DL_DIR=$I/downloads SSTATE_DIR=$I/sstate IVX_SSTATE_MIRRORS=$I/sstate-agl
     export IVX_BUILD_DIR=$I/build/emu IVX_THEIA_DIST=$I/theia-dist-COMMIT IVX_PRIVATE_LAYERS=$I/bin/emu.json
-    export BB_NUMBER_THREADS=8 PARALLEL_MAKE="-j 12 -l 20"
+    export BB_NUMBER_THREADS=4 PARALLEL_MAKE="-j 6 -l 16"      # for 31 GB of memory: see below
     cd $I/ivx-main && scripts/bootstrap emu --check
     nice -n 15 scripts/build-image emu --build                    # the image
     nice -n 15 scripts/build-image emu --build --recipe NAME      # one recipe
+
+**Memory decides these two numbers, not the CPUs.** The first may run as many recipes at once, each with the second's compilers, and a compiler of our C++ (Qt, protobuf) takes about half a GB. So keep threads x jobs / 2 + 4 GB under what `free -g` calls available, and look before every start. With 8 x 12 a change that rebuilt every plugin at once ran about 67 compilers and used up 31 GB: the kernel ended programs of the machine's other users, and BitBake stood still until it was ended. `-l` does not prevent it, since the load is counted later than the compilers start. The sign while it runs: `No reply from server in 30s`.
 
 Measured, the first emulator image on the new machine with the copied caches: 10 minutes; 97% of the cached parts matched, 12 programs were compiled there (the System UI, Nina's core and view, the plugins).
 
