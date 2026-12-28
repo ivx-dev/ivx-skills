@@ -9,7 +9,7 @@ Read first: `ivx-docs` `architecture/interfaces/v0.2/README.md` (the rulings D1â
 `ivx` `sitl/native/README.md` (what runs, the cases, the scenarios, the transport table) and `ivx`
 `integration/README.md` (the eight host traces).
 
-Written by `ivx` from what it ran on the build machine (`pascal`), 22 December 2026: `ivx-docs` at `8749f23`
+Written by `ivx` from what it ran on the build machine, 22 December 2026: `ivx-docs` at `8749f23`
 (profile v0.2 as locked, `4158d2d`), `ivx` at `d623acd`. Paths in it are that machine's.
 
 ## Three layers, three checks
