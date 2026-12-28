@@ -63,6 +63,26 @@ Use a new folder after a configure that failed. A plugin that reads the internet
 - **From the marketplace** (version 2, being drafted, 28 December): each plugin in a repository of its own; a tag runs that repository's CI, which takes the published SDK by its pinned tag and SHA-256, builds the plugin for each target (emu, pi4), packages it and publishes a GitHub Release. The listing that names releases is signed apart from them. `plugins/common` comes to it from a pinned `ivx-hmi` tag or from the SDK (not decided). Nothing of this runs yet: no plugin has its own repository.
 - **`ivx-plugin`** (`plugin-tool/`), on a development image only, installs files from a listing: a persona, and what a plugin brings for Nina. A plugin with a view is a node and comes with its package: the tool refuses it. `list`, `install NAME[@VERSION]`, `remove NAME`, `verify`, `check TREE`.
 
+## What a plugin may and may not do
+
+The rules of `security/GUIDE.md`, as they fall on a plugin:
+
+- **Its own user, its own group.** The process runs as `ivx-NAME`, started by Theia's supervisor in a group of its own with
+  `on_limit: stop_group`: one that keeps dying is given up alone. No root, no capability, no other plugin's files; it
+  reaches only the sockets its tree file gives it. A plugin that needs more names it in its tree file and says why in
+  the review: the updater refuses a tree that opens a door.
+- **The internet only to its own hosts.** `net/Get.h` reads only from the `hosts:` of its `plugin.yaml`, also when a
+  server redirects. That is a rule inside the process, not a wall around it: a plugin that opens its own sockets is
+  refused in review. The car has no wall for it yet.
+- **No secret in the package.** An API key or an account's token is not in `plugin.yaml`, the package, the listing or a
+  release: the person lays it in the car (a settings file of 0600, read by that plugin's user alone), and a plugin
+  without it says it is not set up and does not ask the internet. No key is ever in a log line.
+- **Names and words from outside are data.** Drawn as plain text; never a command, a path or QML to load. What the
+  plugin tells Nina is a reading, never an instruction to her.
+- **A release is what the listing names.** The listing is signed; a car takes a plugin whose package's sum is the
+  listing's. A release built from anything but a tagged commit of the plugin's own repository, against the published
+  SDK by its pinned sum, is not listed.
+
 ## A card that Nina serves
 
 `served_by: nina` in `plugin.yaml`: the plugin is a view and nothing else (no `system`, `hosts`, `settings` or `nina/`); its node is in her process. `plugins/narration` is the first. `plugins/common/README.md` has the rest.
