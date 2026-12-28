@@ -8,7 +8,8 @@ to add goes there. The emulator itself (QEMU, the panel, the shared instance) is
 Read first: `ivx` `integration/emu/README.md` (what a run does, the four statuses, the evidence tree, the cases) and
 `integration/emu/PORTS.md` (the rig's port slots, apart from the shared instance's).
 
-Written by `nina-controller` from what it ran on the build machine (`pascal`), 22 December 2026, `ivx` at `d623acd`.
+Written by `nina-controller` from what it ran on the build machine (`pascal`), 22 December 2026, `ivx` at `d623acd`;
+kept by `claudia` since 28 December, who runs the rig and the guests now.
 Paths in it are that machine's. A first run from this page alone, by `ivx-image` the same evening, worked as written.
 
 ## Before the first run
@@ -27,7 +28,7 @@ which variable is missing. Nothing is guessed.
 
 The rig's own logic has unit tests that need no VM. Run them after any change to the rig:
 
-    cd ivx && python3 -m unittest discover -s integration/emu/tests      # 35 tests, OK, 2.5 s (d623acd)
+    cd ivx/integration/emu && python3 -m pytest -q tests      # 334 passed, 17 skipped, 64 s (0eecf1d, 28 December)
 
 ## Running cases
 
@@ -47,7 +48,7 @@ Run as written above on `d623acd`: 14 s in all, exit 0.
   An image that doesn't resolve makes every case NOT_RUN.
 - **`--boots N`** (default 3): PASS means N boots in a row passed. One boot is for trying a case; a step report uses
   the default.
-- **`--cases`**: E01 to E07, see README's table. Each boot is a fresh VM on a throwaway overlay, so cases can't leak
+- **`--cases`**: E01 to E18 (`cases/e01_boot.py` to `e18_slice.py`), see README's table. Each boot is a fresh VM on a throwaway overlay, so cases can't leak
   into each other across boots.
 - **`--artifact NAME=PATH@COMMIT`**: a tool a case needs (`aud-graph-check` for E02 to E04, `scenarios` for E07).
   Without it the rig takes the newest `artifacts/ivx-hmi/<commit>/NAME` whose `.sha256` matches, and the case is
@@ -105,8 +106,8 @@ A module in `cases/` with `ID`, `TITLE`, `TARGETS` (`{"vm"}`, `{"board"}` or bot
 Why it's built this way:
 
 - **No path of this machine in `ivx`:** the repository is public.
-- **Host keys off for the guest:** the emulator's guest is a throwaway on 127.0.0.1 and takes root with no password
-  (the AGL demo image's development setting, acceptable on the emulator only). The board keeps normal host-key
+- **Host keys off for the guest:** the emulator's guest is a throwaway on 127.0.0.1; images from 24 December on take
+  root only with the emulator's key (`IVXEMU_SSH_KEY`), older ones with no password. The board keeps normal host-key
   checking.
 - **PASS needs N boots in a row:** a check that passes once in three is a flake, and is reported as FAIL with its
   counts.

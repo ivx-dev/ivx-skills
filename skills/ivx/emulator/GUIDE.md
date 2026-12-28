@@ -55,10 +55,24 @@ One control service runs on this machine, started from `/bigdata/work/ivx-emu/em
 
 ## A guest of your own
 
-For anything that boots a different image or must not disturb the shared one, start a private `Vm` with its own run directory and ports. This is how AUD-EXP-P07 ran (three boots, 22 December):
+Testing in guests is claudia's (the owner, 26 December 2026): another agent hands over a bundle, claudia gives the verdict. The rules of every guest: no room microphone (a private source and sink: `PULSE_SOURCE=claudia_mic.monitor PULSE_SINK=claudia_ear`, or none), nothing out of the desk's speakers, the owner's guest (ssh 2272) and `vm1` are never touched, and a guest's disk, which holds the test account's files, is deleted when the guest ends.
+
+The way, since 24 December: `integration/emu/demo` (`ivxemu/demo.py`), from `integration/emu` of an `ivx` clone. A bare base image (`agl-ivi-demo-qt-ivx-emu-bare-<stamp>.wic.vmdk`) and a bundle laid on it by the update module, as a car gets it; the guest enrols at the fleet's station when it starts under ivx-image's `with-station.sh`:
+
+    export IVXEMU_DEMO_RUN=<a run folder of yours> IVXEMU_DEMO_PORT=<its ssh port> \
+           IVXEMU_IMAGES=<images folder> IVXEMU_BUNDLES=<bundles folder> IVXEMU_DEMO_IMAGE=<base>.wic.vmdk
+    taskset -c 5-31 with-station.sh ./demo start --fresh --headless --no-mic --bundle <bundles>/first-<stamp>
+    ssh -i <IVXEMU_SSH_KEY> -p <port> root@localhost '...'
+    ./demo stop; rm <run folder>/disk.qcow2
+
+`--fresh` begins anew (a new identity, Nina's key too); without it the disk with its laid bundle is kept. `--update-client` keeps Mender's client for a guest that takes an update; `--mic` and `--sound` only when the test needs them, with the private sink and source. A later bundle goes in as on a car: copy the `.mender` in and `mender-update install`, then `mender-update commit`. Ran so on 28 December (base `bare-20261228104827`, Theia's certificate from the station 10 s after the start, Ready at 77 s).
+
+A guest's run folder is small; put it where there is room (`/home` below 30 G counts as full).
+
+The older way, by hand: a private `Vm` with its own run directory and ports. This is how AUD-EXP-P07 ran (three boots, 22 December):
 
 ```python
-import os, subprocess, sys, time
+import os, sys, time
 sys.path.insert(0, "integration/emu")      # from the root of an ivx clone
 from ivxemu.vm import Vm, VmConfig
 
@@ -69,9 +83,7 @@ cfg = VmConfig(image=IMAGE, kernel=f"{DEPLOY}/bzImage-qemux86-64.bin",
                ssh_port=2232, forwards={}, dial_ports={}, flexgw_port=4093, audio="wav")
 os.makedirs(cfg.run_dir, exist_ok=True)
 if os.path.exists(cfg.overlay):
-    os.unlink(cfg.overlay)
-# vm.py creates the overlay with "-F raw"; a .wic.vmdk needs its own format:
-subprocess.run(["qemu-img", "create", "-q", "-f", "qcow2", "-F", "vmdk", "-b", IMAGE, cfg.overlay], check=True)
+    os.unlink(cfg.overlay)      # vm.py makes a new overlay, -F vmdk for a .vmdk base and raw otherwise
 vm = Vm(cfg, lambda src, kind, detail: print(f"[{src}] {kind} {detail}", flush=True))
 vm.start()
 for _ in range(240):
@@ -92,7 +104,7 @@ How it worked: `ssh_ready()` true, and `serial.log` ends with `qemux86-64 login:
 
 ## Reaching the guest
 
-The image has `root` without a password and no key (the AGL demo image's development setting; acceptable for the emulator only). `Vm.exec()` runs:
+Images from 24 December on let in nobody without the key (`ivxemu/places.py`: `ssh/` in `IVXEMU_HOME`, or `IVXEMU_SSH_KEY`); older ones had `root` with no password. `Vm.exec()` runs:
 
     ssh -q -p <ssh_port> -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
         -o ConnectTimeout=5 -o BatchMode=yes root@127.0.0.1 '<command>'
@@ -124,9 +136,15 @@ The guest's console output is `<run_dir>/serial.log` on the host; QEMU's own is 
 
     -audiodev wav,id=snd0,path=<run_dir>/speaker.wav -device ich9-intel-hda -device hda-output,audiodev=snd0
 
-The guest sees one HDA card. With the image's WirePlumber, its default sink is `alsa_output.pci-0000_00_03.0.analog-stereo`. Everything the guest plays to it is written to `speaker.wav` on the host, so levels can be measured outside the guest. Read it after `vm.stop()`: that is how it was read for P07, after QEMU closed the file. `audio="none"` leaves the card out. The shared instance runs an older `vm.py` without the card, until its service is restarted (owner's word).
+The guest sees one HDA card. With the image's WirePlumber, its default sink is `alsa_output.pci-0000_00_03.0.analog-stereo`. Everything the guest plays to it is written to `speaker.wav` on the host, so levels can be measured outside the guest. Read it after `vm.stop()`: that is how it was read for P07, after QEMU closed the file. `audio="none"` leaves the card out; `"host"` plays to this machine's sound server (never in a guest that is not the owner's: the desk's speakers), `"silent"` keeps the card with nothing behind it. The shared instance runs an older `vm.py` without the card, until its service is restarted (owner's word).
 
 For measuring in the guest instead, `pipewire-tools` is in the image: `pw-dump` and `pw-cli` are there, `pw-cat`, `pw-play` and `pw-record` are not. Set `PIPEWIRE_RUNTIME_DIR=/run/pipewire` for them. See `audio-graph/GUIDE.md`.
+
+## An old clock: a cold start without a battery clock
+
+A Pi has no battery clock. `IVXEMU_RTC_BASE=2026-10-27T00:00:00` (UTC, or with its offset) starts the guest's hardware clock there (`-rtc base=…,clock=vm`); with KVM the guest then gets `-cpu host,-kvmclock` (`ivx` `0eecf1d`), because kvm-clock gives it this machine's time and its kernel never reads the hardware clock. How it worked: the guest's journal says `rtc_cmos PNP0B00:00: setting system clock to 2026-10-27T00:00:01 UTC`, then systemd advances it to `/usr/lib/clock-epoch`.
+
+Then the image's `ivx-unit` steps the clock to the unit pack's time (`/var/lib/ivx/made`, seconds since 1970) if the clock is behind it, before the zone checks Theia's certificate. A demo guest's pack is made seconds before it enrols, and the station dates a certificate 5 minutes back, so in a fresh guest the pack's time is after the certificate's first day and an old clock shows nothing. To see what a Pi sees, whose pack is older than its certificate, the pack's time has to be older than the certificate's `notBefore` (28 December: seen, not yet a recipe of this page).
 
 ## Display
 
@@ -134,11 +152,11 @@ The shared instance shows the guest in a GTK window at 1280×400@60 (`Virtual-1`
 
 ## Theia in the guest
 
-- The services log to `/tmp/theia/<service>.log` in the guest; only the supervisor's own lines are in the journal.
+- The services' lines are in the journal, under `theia-run` (`journalctl -b -o cat | grep '\[com_grpc_proxy\]'`); images before 24 December wrote them to `/tmp/theia/<service>.log`.
 - From image `…20261222183500` on, a child over its restart budget ends the supervisor and systemd brings the whole stack back in about 4 s. Before, the unit stayed active with no children.
 - The guest has no `pkill`; use `killall` or `kill $(pidof …)`.
 - PER delivers a config change only to a subscriber named in `/opt/theia/netgraph.json`, and the image has no such file (open on `s-e6ae0573`).
-- The supervisor starts only when the guest has an identity (`/etc/theia/pki`, `ivxemu.pki provision`) and etcd answers.
+- The supervisor starts only when the guest has an identity and etcd answers. The identity, from 24 December on: `ivx-unit` lays the unit's pack; `ivx-zone` makes Theia's key in a token of the security zone (emulated: SoftHSM, token `theia`, served to com alone) and its request, which the fleet's station signs (a guest under `with-station.sh`); `ivx-zone-theia-cert.service` checks `/security-zone/certs/device.crt` (its key, this unit, its fleet), and then Theia starts. com (`com_grpc_proxy`) serves mutual TLS on 7700: a knock from inside the guest (`openssl s_client -connect <its address>:7700`) is answered with the unit's certificate under the fleet's CA. A certificate the zone does not take is set aside as `device.crt.refused`, and com stays down. Before 24 December: `/etc/theia/pki` by `ivxemu.pki provision`.
 - **`systemctl is-active theia-supervisor` proves nothing.** One service that crashes four times within 5 s makes the supervisor stop all of them and stay active with none. Count the processes: 13 on this image.
 - **Do not test a configuration change at run time without checking PER first.** With the image's etcd client (0.15.4), a PER that started without etcd logs `store: etcd @ …` all the same, answers `(absent)`, and delivers no change until it is restarted (`s-e6ae0573`). Its log is `/tmp/theia/per.log`. Theia's fix is not in the image yet.
 
