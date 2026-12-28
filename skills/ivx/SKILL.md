@@ -30,5 +30,7 @@ repeat the design; it says how the work is done.
 | an IVX plugin (Nina's `plugin.yaml` with a view and a system part): its three parts, the loader, the view's socket, packaging | `plugin/GUIDE.md` | ivx-plugin (the view and loader; the module, the audio port and packaging follow) |
 | Theia in IVX's image: which packages, how they are built against the SDK, the rig manifest, State Management and PER as IVX uses them (Theia itself: the skill `theia`) | `theia-in-ivx/GUIDE.md` | theia, *not written* |
 | the car's marketplace (`ivx-dev/ivx-plugins`): the listing and its checker, building a package, installing and removing on a development image, what is not covered without signatures | `marketplace/GUIDE.md` | ivx-market, *not written* |
+| **Architecture** | | |
+| keeping to the design documents: the layer and its mechanism before a fix, a missing feature into the mechanism, the page changed with the code, the supervision tree (everything of ours under the supervisor), IVI Core layout only, ports copy | `architecture/GUIDE.md` | revisor |
 | **Security** | | |
 | secrets, keys in images, signing and the update road, the unit's identity and clock, the network and the tailnet, public repositories, the open findings | `security/GUIDE.md` | revisor |
