@@ -20,9 +20,25 @@ Written by `ivx` from what it ran on the build machine (`pascal`) and in the hos
     nice scripts/bazel test --lockfile_mode=error //audio/...          # one package
     scripts/ci host                                                    # what CI runs
 
-`scripts/ci host` runs `bazel test //...`, copies each test log to `reports/` (`smoke`, `feature`, `lifecycle`, `generator`, `experience`, `audio`, `audio-pipewire`, `audio-ui`, `system-ui` and its PNGs, the AUD traces), and writes `reports/sha256.txt` of the main binaries. It is green before every push. Results on 22 December with the plugin loader: 16 of 16 tests, exit 0; about a minute with a warm cache. The first build on a fresh machine downloads Qt and the sysroot (several GB) and takes much longer (not timed).
+`scripts/ci host` lints the catalog (`tests/catalog/lint.py`), runs `bazel test //...` and every plugin's module (below), copies each test log to `reports/` (`smoke`, `feature`, `dial`, `dial-shortcut`, `lifecycle`, `generator`, `experience`, `experience-rules`, `audio`, `audio-pipewire`, `audio-ui`, `system-ui` and its PNGs, the AUD traces), and writes `reports/sha256.txt` of the main binaries. Off GitHub it also runs `scripts/nina-check` and `experience/rules/build --check`, and `scripts/generated` when `THEIA_ROOT` names Theia's generator (else it says NOT RUN). It is green before every push. The first build on a fresh machine downloads Qt and the sysroot (several GB) and takes much longer (not timed).
 
-`ivx-hmi` takes the IVX-API contract model from `ivx` itself: `bazel_dep(name = "ivx")` with a `git_override` to an `ivx` commit (`b7843e2` on 22 December) and `bazel/feature_inputs.patch`. A change to the contract profile in `ivx` reaches `ivx-hmi` only when that pin moves.
+**Each plugin is a Bazel module of its own** (`plugins/<name>/MODULE.bazel`, with `bazel_dep(name = "ivx_hmi")` for `plugins/common`), joined to the root by a `local_path_override` in the root `MODULE.bazel`. `//...` does not reach into it: name it, as `scripts/ci` does from those lines:
+
+    scripts/bazel test --lockfile_mode=error @weather//... @feeds//...      # two plugins
+    scripts/bazel test --lockfile_mode=error @weather//forecast:all          # one plugin's own logic (its mutate.py runs this)
+
+`plugins/common` (the node's attach, settings, the views' C++, `net/`: `Get` on libcurl) is in the root module, `//plugins/common:…`, and a plugin reaches it as `@ivx_hmi//plugins/common:…`.
+
+### On the shared build machine
+
+Start a build or a test run only when the 1-minute load (`/proc/loadavg`) is under 25, and stop and say so when it passes 25 between steps. Pin it to the CPUs left after five for the desktop, and bound its jobs:
+
+    scripts/bazel shutdown      # a new server inherits the taskset; a running one does not
+    taskset -c 5-31 scripts/bazel test --lockfile_mode=error --jobs=4 --action_env=CMAKE_BUILD_PARALLEL_LEVEL=4 //...
+
+`qt_build` runs CMake and Ninja inside one action and ignores `--jobs`: `CMAKE_BUILD_PARALLEL_LEVEL` bounds it. Do not start below 30 G free on the disk the output base is on (`~/.cache/bazel` by default), and shut the server down when done.
+
+`ivx-hmi` takes the IVX-API contract model from `ivx` itself: `bazel_dep(name = "ivx")` with a `git_override` to an `ivx` commit (`e76d60b` on 28 December; the patch `bazel/feature_inputs.patch` of 22 December is gone). A change to the contract profile in `ivx` reaches `ivx-hmi` only when that pin moves.
 
 Packages worth knowing:
 
@@ -32,7 +48,9 @@ Packages worth knowing:
 | `//audio:pipewire_test` | the PipeWire backend against a private 1.0.5 daemon: checks `PW-01`… |
 | `//audio:graph_check_test`, `graph_check_out_test` | `aud-graph-check`'s meter and loopback verdict; its refusal of an `--out` it cannot write |
 | `//audio:graph_check` | `aud-graph-check` for the host (it compiles, and refuses a bad `--out`; it measures nothing here); the target binary comes from `audio/build-graph-check.sh` with the image SDK |
-| `//tests/plugin:manifest_test`, `plugin_test`, `plugin_ui_test` | installed plugins: the manifest's rules, the link against a fake plugin host, a plugin in the System UI (`plugin/GUIDE.md`) |
+| `//tests/plugin:manifest_test`, `plugin_test`, `plugin_ui_test`, `pane_ui_test`, `menus_ui_test`, `live_ui_test` | installed plugins: the manifest's rules, a plugin's node and its view in the System UI, its pane, its menus, Live's cards (`plugin/GUIDE.md`) |
+| `//tests/catalog:…`, `//tests/theme:…` | IVI Core's catalog (the cards' frame and look) and the theme |
+| `@<plugin>//…` | each plugin's own tests (its logic, its node, its view), outside `//...` |
 | `//tests/system-ui:audio_ui_test`, `system_ui_test` | the System UI with the audio service; screenshots |
 | `//experience/...` | L8: the reference implementation, and `attention/` (the reducer, its test and a seeded order-independence test) |
 | `//tests/smoke`, `feature`, `lifecycle`, `//tools/feature:generator_test` | IVI Core, the feature generator, app lifecycle |
