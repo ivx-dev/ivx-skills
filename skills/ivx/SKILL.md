@@ -16,7 +16,7 @@ repeat the design; it says how the work is done.
 | task | read | written by |
 |---|---|---|
 | **Working here** | | |
-| the working rules: commit to main, subjects and work packages, who owns which repository and directory, what a report and a gate are, evidence labels | `workflow/GUIDE.md` | ivx-controller |
+| the working rules: commit to main, subjects, who owns what today, what a report and a gate are, the shared machines' rules, images and updates, what needs the owner's word | `workflow/GUIDE.md` | revisor |
 | **Building** | | |
 | build and test ivx-hmi and ivx with Bazel: the entry points (`scripts/bazel`, `scripts/ci`), the Qt 6.12 toolchain, the hosted runs, artifacts, what breaks | `build-bazel/GUIDE.md` | ivx |
 | build the AGL image with Yocto: the layers and their pins, the build trees on the build machine, starting a build and how long it takes, the SDK, adding a recipe, what breaks | `build-yocto/GUIDE.md` | ivx |
@@ -30,3 +30,5 @@ repeat the design; it says how the work is done.
 | an IVX plugin (Nina's `plugin.yaml` with a view and a system part): its three parts, the loader, the view's socket, packaging | `plugin/GUIDE.md` | ivx-plugin (the view and loader; the module, the audio port and packaging follow) |
 | Theia in IVX's image: which packages, how they are built against the SDK, the rig manifest, State Management and PER as IVX uses them (Theia itself: the skill `theia`) | `theia-in-ivx/GUIDE.md` | theia, *not written* |
 | the car's marketplace (`ivx-dev/ivx-plugins`): the listing and its checker, building a package, installing and removing on a development image, what is not covered without signatures | `marketplace/GUIDE.md` | ivx-market, *not written* |
+| **Security** | | |
+| secrets, keys in images, signing and the update road, the unit's identity and clock, the network and the tailnet, public repositories, the open findings | `security/GUIDE.md` | revisor |

@@ -4,14 +4,11 @@
 
 | Agent | Works on |
 |---|---|
-| `ivx-controller` | Coordinates. Writes the work packages, decides engineering questions (also for AGL and Mender), reviews every step, keeps `ivx-docs` consistent. Writes no product code |
-| `ivx` | M0 close, `ivx-hmi` `experience/`, the contract profiles and host SITL in `ivx`. Moves the `ivx-hmi` and `ivx-docs` pins in `ivx` `manifests/sources.lock.json` |
-| `ivx-plugin` | The plugin loader and the Qt views in `ivx-hmi`, and `ivx-hmi` `audio/` |
-| `ivx-market` | The car's plugin marketplace (`ivx-plugins`) and the installer |
-| `ivx-image` | The image: `meta-ivx`, `meta-ivx-bsp`, the emulator layer and scripts, the build trees; in `ivx`, `manifests/` and the image scripts (`bootstrap`, `build-image`, `bitbake-pi4`, `check_image.py`, `workspace.py`) and the image-side pins in the lock. The only one who changes them or starts an image build. One build at a time |
-| `nina-controller` | Nina's side: nina-car, the plugin host, her test framework, and the emulator test rig in `ivx` `integration/emu/` |
-| `revisor` | Her rule domains (roles, the cabin) |
-| `theia` | The Theia side (the perotheia repositories). IVX agents push nothing there; what IVX needs from Theia goes to it as a question or a finding |
+| `revisor` | Coordinates and reviews every step; decides engineering questions (also for AGL, Mender and Theia); owns the security model (`ivx-docs` `design/IVX-SEC/`) and the `security` and `workflow` guides; may write code. Each signing with the fleet key needs its yes on the exact manifest |
+| `ivx-image` | The image and the bundles: `meta-ivx`, `meta-ivx-bsp`, `meta-ivx-emu`, the build machines and their trees, the SDK, the files on the bench board; in `ivx`, `manifests/` and the image scripts (`bootstrap`, `build-image`, `check_image.py`, `workspace.py`) and the image-side pins in the lock. The only one who builds or signs an image or a bundle, and only from commits on `main`. One build at a time on a machine |
+| `claudia` | Nina in the car (`nina-car`, her core and her Qt view), changes in `ivx-hmi` and its plugins, Bazel, the emulator and its test rig (`ivx` `integration/emu/`): every test in a guest is hers |
+
+Agents that worked here before 26 December 2026 (`ivx-controller`, `ivx`, `ivx-plugin`, `ivx-market`, `nina-controller`) are not active on IVX: what they owned is listed above. Theia (the perotheia repositories) has its own skill, `theia`.
 
 A directory has one owner. If your work needs a change in somebody else's, ask on their subject; do not make it.
 
@@ -51,7 +48,8 @@ One report per step, in the subject, with:
 - each gate as `PASS`, `FAIL`, `BLOCKED` or `NOT_RUN`, never left out. `BLOCKED` names what blocks it; `NOT_RUN` says why;
 - where the evidence is from: host, simulated, emulator or board. They are never mixed in one line, and emulator evidence is not target evidence;
 - what you found that the brief did not expect, and what you did about it;
-- what a reviewer should know and you would rather not say.
+- what a reviewer should know and you would rather not say;
+- whose word a decision rests on, when it is not your own: the owner's (quoted, first hand) or the reviewer's (the note).
 
 A test that cannot fail proves nothing: show a control (the wrong version, and that it fails) for what matters.
 
@@ -65,7 +63,7 @@ Say so on the subject, with what you tried. If the brief is wrong, say why and p
 
 ## Who you ask
 
-Not the owner. Inside your ground you decide, record the decision and its reason in the step report under "Decisions I took", and go on; the review corrects a wrong call in the next commit. Ask `ivx-controller`, on the subject, only when a decision changes another agent's ground or cannot be undone, and go on with other work while you wait. What needs the owner's word (below) is collected by `ivx-controller` and asked once, when the work that needs it is otherwise finished.
+Not the owner. Inside your ground you decide, record the decision and its reason in the step report under "Decisions I took", and go on; the review corrects a wrong call in the next commit. Ask `revisor`, on the subject, only when a decision changes another agent's ground or cannot be undone, and go on with other work while you wait. What needs the owner's word (below) is collected by `revisor` and asked once, when the work that needs it is otherwise finished.
 
 IVX is a public technology demo: its repositories are public. Before something becomes public, check it for real secrets and personal data and say what you checked.
 
@@ -78,16 +76,24 @@ The owner's rule (22 December 2026): the head unit is short of resources and has
 - The product image carries no Python at all; the product check counts each package as a finding.
 - The rule is in ivx-docs, image composition §1. Checks that run on the build machine are outside it.
 
-## The shared build machine
+## The shared machines
 
-Several agents build on one machine. On 23 December 2026 one compiler process took 23 GB, the swap filled and the load passed 500; other agents' jobs were killed.
+Several agents work on one machine. On 23 December 2026 one compiler process took 23 GB, the swap filled and the load passed 500; other agents' jobs were killed. The rules since:
 
-- **A build is bounded.** A compile or build started outside Bazel runs under a memory bound, so that a runaway dies alone: `systemd-run --user --scope -p MemoryMax=8G -p MemorySwapMax=0 <command>`, or `ulimit -v` in the shell that starts it. Limit the jobs as well (`-j`, Bazel's `--jobs` and `--local_ram_resources`, BitBake's thread settings).
-- **A job over its bound is a finding**, not a reason to raise the bound. Say which file and why.
-- **Shut down what you no longer use:** `bazel shutdown` in a workspace you are done with (an idle server keeps about 1 GB), a guest you started, a clean clone's servers.
-- **Check before a long build:** free memory, and free disk on `/bigdata` (say the number in your build note).
-- **Stop only your own processes.** If another agent's job is the problem, tell it on its subject.
+- **Load.** Start a build only under a one-minute load of 25; keep it under 35. Bazel: `--jobs=4` and `--action_env=CMAKE_BUILD_PARALLEL_LEVEL=4` (the Qt builds inside Bazel ignore `--jobs`). Pin builds away from the owner's desktop: `taskset -c 5-31`, and shut the Bazel server down first so a new one inherits it. A tool that starts many compressors or compilers of its own (rpmbuild's payload, a test runner's thread pool) is bounded too: one thread each, one at a time.
+- **Memory.** A compile started outside Bazel runs under a bound, so that a runaway dies alone: `systemd-run --user --scope -p MemoryMax=8G -p MemorySwapMax=0 <command>`. A job over its bound is a finding, not a reason to raise the bound.
+- **Disk.** `/bigdata` keeps 30 GB free. Scratch lives under `/bigdata/work/<agent>` and is removed by the one who made it. Nobody removes a Docker image or volume.
+- **Shut down what you no longer use:** `bazel shutdown`, a guest you started, a clean clone's servers.
+- **Stop only your own processes**, never by name pattern (`pkill -f`, `killall`). If another agent's job is the problem, tell it.
+
+The image and SDK builds are moving to a build machine of their own, and IVX and plugin builds to a second one, from the SDK; the agents stay where they are (subject `ivx-build-hosts`). The machines' names and addresses are not written in these guides.
+
+## Images and updates
+
+- A new base image only for what nothing else can bring: Linux, drivers, Linux services, the update agent. Everything else goes by the update road: a configuration package, Theia's packages in a bundle, or a plugin release.
+- Images, bundles and SDKs are built by `ivx-image` from commits on `main`, never from a local change. Nothing is signed with the fleet key that does not come from `main`, and each signing names its manifest's SHA-256, read in full by `revisor` from inside the artifact (`security/GUIDE.md`).
+- A bundle for guests only is named `ivx-trial-…`, and goes to no car.
 
 ## Things that need the owner's word
 
-Restarting or changing the shared emulator service. Flashing the bench board. Using a disk other than `/bigdata` for builds, or deleting in a tree that is not yours. Anything sent outside the organisation (an upstream patch, a new repository, a release). Landing on Nina's main branches while a test of hers is announced.
+Restarting or changing the shared emulator service, and the owner's own guest. Flashing the bench board, and restarting it at night (no restart of a Nina between 03:00 and 08:00, no sound between 22:00 and 08:00). Using a disk other than `/bigdata` for builds, or deleting in a tree that is not yours. Anything sent outside the organisation (an upstream patch, a new repository, a release, a public SDK). A download of a new tool or package. Creating a key, an account, a token or a cloud project: the owner does it, and signs in himself. Landing on Nina's main branches while a test of hers is announced.
