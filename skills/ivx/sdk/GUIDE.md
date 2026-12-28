@@ -3,7 +3,7 @@
 The task: build a plugin of the car on a machine of your own, check it and pack it, as its repository's CI will on a tag; and know what is
 never done from that machine.
 
-Written by `claudia`, 28 December 2026, from `ivx-hmi` main `6057246` and `meta-ivx`'s `ivx-sdk` recipe (`dynamic-layers/qt6-layer/recipes-ivx/ivx-sdk/ivx-sdk.bb`,
+Written by `claudia`, 28 December 2026, from `ivx-hmi` main `6057246` (the plugin's build: `ec17d2a`) and `meta-ivx`'s `ivx-sdk` recipe (`dynamic-layers/qt6-layer/recipes-ivx/ivx-sdk/ivx-sdk.bb`,
 branch `sdk-wip`). Each command carries its state: **run** (tried that day, with the image's own SDKs of 27 December for `emu` and `pi4`, AGL 22.0.1,
 Qt 6.12.0, GCC 15.3.0) or **not yet run** (it needs an `ivx-sdk` release, which does not exist yet). The design is `ivx-docs`
 `design/IVX-PLT/IVX_Plugin_Release_v0.1.md`; the rules are `security/GUIDE.md` (The SDK, development machines and plugin CI); a plugin's own
@@ -74,12 +74,22 @@ That gives `ivx-system-ui` (x86-64 or aarch64, the loader `/usr/lib/ld-linux-…
 needs Qt WebEngine, Wayland, AGL's compositor protocols, libyaml and PipeWire: the image's SDK, which only the build
 machine has. `ivx-sdk` is for plugins, and its list has no WebEngine, Wayland or libyaml.
 
-**Not yet run (a plugin, IVX_THEIA=ON):** this needs `ivx-sdk`, since the image's SDK of 27 December has no
-`TheiaNodeConfig.cmake` and no `artheia`. A plugin's `CMakeLists.txt` takes `plugins/plugin.cmake` from the top of
-`ivx-hmi`'s tree, and that top always builds the System UI side too. So a plugin is built inside an `ivx-hmi` checkout of
-the pinned tag (its folder replaced by the plugin's own source), through an entry point that builds that plugin alone.
-**That entry point does not exist yet**: the weather plugin's split from `ivx-hmi` adds it, and this guide gets its
-command then.
+**Run (a plugin, IVX_THEIA=ON), 28 December, with the trial `ivx-sdk` of both boards (ivx `378805a`, not yet
+released):** a plugin's `CMakeLists.txt` takes `plugins/plugin.cmake` from the top of `ivx-hmi`'s tree. So a plugin is
+built inside an `ivx-hmi` checkout (`ec17d2a` or later; for a release, the pinned tag), with its folder replaced by the
+plugin's own source, through the entry point `IVX_PLUGIN_ALONE`: `plugins/common` and that one plugin, nothing of the
+System UI. A plugin that uses the audio service (`USES ivxaudio`) also gets its messages from `audiod/node`, and only them.
+
+    # in ivx-sdk's environment (environment-setup-corei7-64-agl-linux or -aarch64-agl-linux):
+    cmake -S . -B ../build-weather -G Ninja -DCMAKE_BUILD_TYPE=Release -DIVX_THEIA=ON -DIVX_PLUGIN_ALONE=weather \
+        -DCMAKE_INSTALL_PREFIX=/usr -DIVX_WEATHER_CONTACT=https://github.com/ivx-dev/ivx-plugin-weather
+    ninja -C ../build-weather -j4
+    DESTDIR=$PWD/../stage-emu cmake --install ../build-weather
+
+All six plugins with a process (weather, feeds, google, web_radio, videos, fm_radio) built so for both boards, with no
+warning; weather in 12 s. The entry point refuses, each with a sentence: a folder that is no plugin (`common`, a path,
+nothing), `IVX_THEIA` off, and a prefix other than `/usr` (the SDK's toolchain leaves CMake's `/usr/local`, and the
+plugin's tree file would then name `/usr/local/libexec/ivx/NAME/NAME`, where the car's supervisor finds nothing).
 
 ## Checking what was built (run)
 
@@ -92,7 +102,7 @@ command then.
 `plugins/INTERFACE` is what the package asks for (`ivx-plugin-interface = N`). A car with another System UI interface
 is not offered it.
 
-## Packing (run, on the image's own weather package, unpacked as a stage)
+## Packing (run: first on the image's own weather package unpacked as a stage, then on the SDK's own build of weather, both boards)
 
 `plugin.spec` (this folder) makes the rpm from a stage. It holds only the plugin's own paths
 (`usr/share/ivx/plugins/NAME`, `usr/libexec/ivx/NAME`, `usr/lib/theia/tree.d/ivx-NAME.json`, and
@@ -104,7 +114,8 @@ scripts and no host-found dependencies, and its requirements are named by the ca
         --define "interface $(cat plugins/INTERFACE)" --define "needs ca-certificates"
     rpm -qp --requires rpm/RPMS/corei7_64/*.rpm     # ivx-plugin-interface = N, ivx-system-ui, qtbase >= 6.12.0, ca-certificates
 
-Two runs gave the same SHA-256. The SDK's own rpm (4.20.1, Yocto's) reads it (zstd), and the program in it is the
+Two runs gave the same SHA-256, also from the SDK's build (`--target aarch64` for the Pi). That trial SDK had no
+rpmbuild of its own and ran the host's (4.17.0); the next one carries `nativesdk-rpm-build` (4.20.1). The SDK's own rpm (4.20.1, Yocto's) reads it (zstd), and the program in it is the
 stage's, byte for byte. Then the package as the marketplace has it, unsigned:
 
     MENDER_ARTIFACT=mender-artifact python3 -B market/release.py plugin --machine x86_64 --qt 6.12.0 -o out rpm/RPMS/corei7_64/*.rpm
