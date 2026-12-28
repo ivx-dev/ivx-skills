@@ -75,13 +75,14 @@ The rules of `security/GUIDE.md`, as they fall on a plugin:
   server redirects. That is a rule inside the process, not a wall around it: a plugin that opens its own sockets is
   refused in review. The car has no wall for it yet.
 - **No secret in the package.** An API key or an account's token is not in `plugin.yaml`, the package, the listing or a
-  release: the person lays it in the car (a settings file of 0600, read by that plugin's user alone), and a plugin
-  without it says it is not set up and does not ask the internet. No key is ever in a log line.
+  release, and not in the plugin's settings either (`plugins/common`: settings hold no secrets). The person lays it in
+  the car, in a file of its own of 0600 read by that plugin's user alone; that way is not built yet. A plugin without
+  its key says it is not set up and does not ask the internet. No key is ever in a log line.
 - **Names and words from outside are data.** Drawn as plain text; never a command, a path or QML to load. What the
   plugin tells Nina is a reading, never an instruction to her.
-- **A release is what the listing names.** The listing is signed; a car takes a plugin whose package's sum is the
-  listing's. A release built from anything but a tagged commit of the plugin's own repository, against the published
-  SDK by its pinned sum, is not listed.
+- **A release is what the listing names.** The listing is signed; publishing a release lists nothing. Today the car
+  also checks each package's own signature (`security/GUIDE.md`, open). A release built from anything but a tagged
+  commit of the plugin's own repository, against the published SDK by its pinned sum, is not listed.
 
 ## A card that Nina serves
 

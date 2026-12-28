@@ -60,11 +60,13 @@ Written from the work of December 2026: the first bench board's updates, its col
   A guest it runs enrols only with a test station.
 - **What a plugin's CI may hold:** the repository's own `GITHUB_TOKEN` with `contents: write` to publish its release,
   and nothing else. No fleet key, no signing key, no account's token, no SDK of its own making. Its actions are pinned by
-  commit, not by tag. A release carries the package for each target and a `SHA256SUMS`; the build is reproducible
-  enough that a second run gives the same sums, or the difference is explained.
-- **The listing is the trust, not the release.** A car installs a plugin only when the signed listing names that
-  release's sum; publishing a release lists nothing. Listing a plugin is the marketplace owner's signed act, after the
-  review of that tag.
+  commit, not by tag. A release carries the package for each target and a `SHA256SUMS`. The package (rpm) is
+  reproducible: a second run gives the same sum. The `.mender` around it is not yet (its header carries the time it
+  was made): compare the packages inside, and the difference is a finding to close.
+- **A release alone is not trusted.** Publishing a release lists nothing: listing a plugin is the marketplace owner's
+  signed act, after the review of that tag. Today the car checks each package's own signature; the design (marketplace
+  v2) moves the trust to the signed listing's sum of each release. Until that is built and decided, a plugin from a
+  release is signed like any other package before a car takes it. Open.
 - **Nothing private goes into a public build:** the private plugins (and their code) are built only on the build
   machine, from their private repositories, by read-only deploy keys that the owner adds. Such a key opens one repository,
   cannot write, and lives in a 0600 file on that machine only.
