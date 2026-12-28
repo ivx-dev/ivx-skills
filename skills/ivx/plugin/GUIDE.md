@@ -47,7 +47,7 @@ The rules that bite:
 
 ## Build it for a target
 
-From the image's SDK, outside Bazel (the plugin's `CMakeLists.txt`, `plugins/plugin.cmake`):
+From the image's SDK, outside Bazel (the plugin's `CMakeLists.txt`, `plugins/plugin.cmake`); the published SDK, a development machine, packing and a plugin's CI are `sdk/GUIDE.md`:
 
     unset LD_LIBRARY_PATH; export PATH=/usr/bin; . SDK/environment-setup-<target>
     export QT_RCC_SOURCE_DATE_OVERRIDE=$(git log -1 --format=%ct)

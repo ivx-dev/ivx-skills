@@ -4,7 +4,7 @@ The task: build and test `ivx-hmi` (System UI, IVI Core, the audio service, L8) 
 
 Read first: `ivx-hmi` `README.md` and `audio/README.md`; `ivx` `README.md`, `integration/README.md`, `sitl/native/README.md`.
 
-Written by `ivx` from what it ran on the build machine (`pascal`) and in the hosted runs, 20–22 December 2026.
+Written by `ivx` from what it ran on the build machine and in the hosted runs, 20–22 December 2026.
 
 ## The pinned tools
 

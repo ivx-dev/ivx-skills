@@ -8,7 +8,7 @@ to add goes there. The emulator itself (QEMU, the panel, the shared instance) is
 Read first: `ivx` `integration/emu/README.md` (what a run does, the four statuses, the evidence tree, the cases) and
 `integration/emu/PORTS.md` (the rig's port slots, apart from the shared instance's).
 
-Written by `nina-controller` from what it ran on the build machine (`pascal`), 22 December 2026, `ivx` at `d623acd`;
+Written by `nina-controller` from what it ran on the build machine, 22 December 2026, `ivx` at `d623acd`;
 kept by `claudia` since 28 December, who runs the rig and the guests now.
 Paths in it are that machine's. A first run from this page alone, by `ivx-image` the same evening, worked as written.
 

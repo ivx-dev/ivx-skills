@@ -4,7 +4,7 @@ The task: run the IVX image under QEMU on the build machine, reach the guest, re
 
 Read first: `ivx` `integration/emu/ivxemu/README.md` (the panel, the console, the vehicle signals, the factory base, as the Android Emulator's counterparts).
 
-Written by `ivx` from what it ran on the build machine (`pascal`), 21–22 December 2026. Every path is that machine's.
+Written by `ivx` from what it ran on the build machine, 21–22 December 2026. Every path is that machine's.
 
 ## What it is made of
 
