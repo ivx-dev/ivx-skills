@@ -1,66 +1,128 @@
-# Building the AGL image with Yocto
+# Building the AGL image and the SDK with Yocto
 
-The task: build `agl-ivi-demo-qt` (AGL Vimba 22.0.1) with the IVX layers, for the emulator (`qemux86-64`) and later for the bench board (`raspberrypi4-64`), and the SDK that goes with it. Owner: `ivx-image`. One image build at a time on the machine.
+The task: build `agl-ivi-demo-qt` (AGL Vimba 22.0.1) with the IVX layers, for the emulator (`qemux86-64`) and the bench board (`raspberrypi4-64`), and the public SDK for plugins. Owner: `ivx-image`, who alone builds images and bundles. One BitBake at a time on a machine.
 
-Read first: `meta-ivx` `README.md` (what each recipe is for), and IVX-PLT-003 in `ivx-docs` (image composition and OTA).
+Read first: `meta-ivx` `README.md` (what each recipe is for), IVX-PLT-003 in `ivx-docs` (image composition and OTA), and `security/GUIDE.md` (keys, signing: not repeated here).
 
-Written from the builds run on the build machine (`pascal`), 21–23 December 2026: the first ones by `ivx`, the pinned build by `ivx-image`. Every path below is that machine's.
+Written from the setup of a new machine on 28 December 2026. Each step was run that day unless it says otherwise.
 
-## The rule
+## The rules
 
-**An image is built by `ivx`'s `scripts/build-image`, from commits.** Not from a patched checkout, and not from a `conf/` somebody edited. The script refuses a layer with a local change, an uncommitted `ivx` checkout, and Theia packages that differ from the recorded ones; it checks again when BitBake ends.
+- **An image is built by `ivx`'s `scripts/build-image`, from commits that are on the mains.** Not from a patched checkout, and not from a `conf/` somebody edited. The script refuses a changed layer, an uncommitted `ivx` checkout and Theia packages that differ from the recorded ones, and checks again when BitBake ends.
+- **Two machines, two duties.** *The build machine* compiles and holds no key of any kind. *The signing machine* lays the test account's files into an image, for a unit of the lab alone, and signs bundles. Nothing with a key ever goes to the build machine.
+- **No third-party source is fetched without the owner's yes.** `BB_NO_NETWORK = "1"` is set in the build; a missing source stops it and is listed.
+- Free space: stop under 30 GB before a build; 100 GB for a new build machine. Pause while the load is over what the machine's other users need.
 
-## Disk first
+## A new build machine from zero
 
-    df -h /bigdata
+An x86-64 Ubuntu 22.04 with 28 threads, 31 GB of memory and 500 GB free was used.
 
-A from-scratch build directory needs on the order of 40 GB for `tmp/`; an incremental one a few GB. BitBake's disk monitor stops tasks at 1 GB free in `TMPDIR`, `DL_DIR` and `SSTATE_DIR`, and halts at 100 MB. Do not delete in someone else's tree to make room; ask the owner.
+### 1. Tools, from the distribution's own archive only
+
+    sudo apt-get update
+    sudo apt-get install -y --no-install-recommends chrpath diffstat gawk texinfo lz4 ninja-build zstd cpio file unzip wget \
+        xz-utils socat debianutils iputils-ping rpm rpm2cpio build-essential git python3-venv python3-pip python3-pexpect \
+        python3-git python3-jinja2 qemu-utils e2fsprogs acl locales
+
+`cmake` and `protoc` must be there too. Look at `apt-get install --simulate` first: it must remove nothing.
+
+### 2. The mark that this machine has no keys
+
+    sudo install -d -m 0755 /etc/ivx && sudo install -m 0644 /dev/null /etc/ivx/keyless
+
+With that file, `build-image` and the image's recipe refuse to work as soon as a key is named or found (below). The environment can say `IVX_KEYLESS=1` as well; it can't unsay the file.
+
+### 3. Folders and sources
+
+One folder with room, `$I` below: `downloads/` (third-party sources), `sstate/` and `sstate-agl/` (build caches), `work/` (the lock's sources), `build/`, `ivx-main/` and a checkout of each plugin that has a repository of its own.
+
+    git clone https://github.com/ivx-dev/ivx $I/ivx-main          # and the public plugins' repositories
+    git clone git@github.com:ivx-dev/NAME.git $I/NAME && chmod 700 $I/NAME      # the private ones, with this machine's own ssh key
+
+The private plugins are named in a local JSON list (`IVX_PRIVATE_LAYERS`: path, commit, recipes, settings, packages). Each must stand at just that commit, on its main, unchanged. The list for the build machine has no `IVX_NINA_FILES`. What is in no repository (a car's own pictures, for example) is a private input: a folder of 0700, its files 0600, the sums compared on both sides, and written down in the machine's notes.
+
+### 4. The caches, from a machine that has built before
+
+Without them everything is compiled from nothing. Not tried on this machine.
+
+- Copy by a list, not by folder: leave out what is of an image as a whole, of a private repository, or half fetched (`*.tmp`, `*_bad-checksum*`).
+- For a start the newest two of each cached package are enough (30 GB, and 25 GB of sources). The rest can follow.
+- `sstate/hashserv.db` belongs to it: BitBake's table of equal results. Without it most of the cache does not match. It is written while a build runs, so copy it by SQLite's own backup, not as a file.
+- With one `rsync` over one lasting connection, at low priority. Many short connections look like an attack to a guarded machine.
+
+### 5. Start
+
+    export IVX_WORKSPACE=$I/work DL_DIR=$I/downloads SSTATE_DIR=$I/sstate IVX_SSTATE_MIRRORS=$I/sstate-agl
+    export IVX_BUILD_DIR=$I/build/emu IVX_THEIA_DIST=$I/theia-dist-COMMIT IVX_PRIVATE_LAYERS=$I/bin/emu.json
+    export BB_NUMBER_THREADS=8 PARALLEL_MAKE="-j 12 -l 20"
+    cd $I/ivx-main && scripts/bootstrap emu --check
+    nice -n 15 scripts/build-image emu --build                    # the image
+    nice -n 15 scripts/build-image emu --build --recipe NAME      # one recipe
+
+Measured, the first emulator image on the new machine with the copied caches: 10 minutes; 97% of the cached parts matched, 12 programs were compiled there (the System UI, Nina's core and view, the plugins).
+
+For the board: `pi4` in place of `emu`, `IVX_BENCH=1`, a build folder of its own, Theia's packages for aarch64, and `--development`.
+
+The result is in `$IVX_BUILD_DIR/tmp/deploy/images/MACHINE/`: the disk, `….manifest` (every package) and `….sources.json` (every layer's commit, `ivx`'s own, Theia's sums, whether it was built without keys). An image without a `sources.json` was not built this way. **A new image replaces the last one there**: copy what you still need first. `$IVX_BUILD_DIR/conf` is generated on every run, so a change made there by hand is lost.
+
+## No keys: three checks, and see them refuse
+
+| Check | Where | It refuses when |
+|---|---|---|
+| 1 | `build-image`, before BitBake | an `IVX_NINA_…` setting other than the wake word is in the environment or the list of layers |
+| 2 | the image's recipe, last step before the disk is made | a key is named to it, or a file is in Nina's `.config` |
+| 3 | `build-image`, after BitBake | `tools/nina_account.py look` finds a file in Nina's `.config` on the finished disk; no `sources.json` is written |
+
+On a new machine see each one refuse before you trust it, with a file that says "not a key":
+
+1. Set `IVX_NINA_PROVISION` to a folder that is not there; then a list that has `IVX_NINA_FILES`.
+2. A class in `$IVX_BUILD_DIR/classes/` that adds a function to `ROOTFS_POSTPROCESS_COMMAND` and makes the file, brought in with `--recipe "agl-ivi-demo-qt -R break.conf"` (`INHERIT += "…"`). Remove both after.
+3. Write such a file with `debugfs` into the data partition of a copy of the finished disk, lay it beside the image as `….wic`, and run the build again.
+
+All three were seen refusing on 28 December 2026.
+
+## Is it the same as on another machine?
+
+Build the same commit of `ivx` on both. Compare the package lists; then for each package its files, modes, owners and links; then its sums. The packages lie in `tmp/deploy/rpm/`; `rpm -qp --dump` gives the files.
+
+On 28 December: 1,474 packages, all equal byte for byte, the 12 that the new machine compiled itself among them. The other packages came from the copied cache, so for them this shows a good copy, not a second compile. On the finished disks 13 of 15,260 entries differ, all made new for each image: the vehicle tokens and their key, the build's name, the boot partition's id, the package manager's history, NSS's own check sums and the update client's first record. In the boot partition only the root partition's id differs.
+
+## The last step, on the signing machine
+
+An image for a unit of the lab gets the test account's files there, not in the build:
+
+    IVX_KEYED_DIRS=FOLDER tools/nina_account.py lay LIST SOURCE UNKEYED OUT
+
+It writes the data partition alone and checks every byte outside it. The result is a secret: 0600, on that machine and the unit only. `tools/nina_account.py look IMAGE` says whether an image has such files. Bundles are packed and signed there too: `security/GUIDE.md`.
+
+## The public SDK for plugins
+
+`ivx-sdk` (`meta-ivx`, `dynamic-layers/qt6-layer/recipes-ivx/ivx-sdk/`): the image's compiler, C library and Qt, and what a plugin may link, by a closed list. How it is used: `sdk/GUIDE.md`.
+
+    IVX_KEYLESS=1 scripts/build-image emu --build --recipe ivx-sdk      # with no IVX_PRIVATE_LAYERS
+
+The installer and its two package lists are in `tmp/deploy/sdk/`.
+
+- The image's own SDK (`populate_sdk` of the image) holds the whole image, private plugins too. **It is given to nobody.**
+- The recipe refuses to pack a program of IVX, Nina or a plugin, a service of Theia's, the kernel, or a private key. GnuTLS's library has eight published self-test keys compiled in: known by their sums, in that library alone.
+- A new entry goes by the package's name, not the recipe's (`capnproto-compiler`, `libsqlite3-dev`). Look in `tmp/pkgdata/MACHINE/runtime/` first: a wrong name is found only at the end.
+- Before a release: install it in an empty folder and search every file for keys, tokens, certificates other than the public roots, private names and the build machine's paths; see the search find planted ones. The security owner's yes opens each release.
+- Whoever publishes it owes the sources of its GPL and LGPL packages: OpenEmbedded's `archiver` class collects them (`--runall=deploy_archives`). It unpacks every source for a while: more than 10 GB on top of the 1.6 GB that stay.
 
 ## The layers and their pins
 
-All in `ivx` `manifests/sources.lock.json`; profile `emu` or `pi4`.
+All in `ivx` `manifests/sources.lock.json`.
 
 | Layer | Lock key | Note |
 |---|---|---|
 | AGL 22.0.1 (34 projects) | `agl` | per project, `meta-ivx` `release/vimba-22.0.1.json` |
-| product layer | `meta-ivx` | recipes for any target: audio, etcd, mpd, the image's IVX lines |
-| board layer | `meta-ivx-bsp` | `targets/<board>.json`, kernel and board fixes. `566939a` is not yet proven by an image or a boot |
-| emulator layer | `meta-ivx-emu` | `ivx-dev/meta-ivx-emu`, public; only the `emu` profile has it. `targets/emu.json`, and `conf/ivx-emu.inc` for its image and SDK settings |
-| Mender client | `meta-mender` | `emu` profile only |
-| Theia's packages | not a layer: `manifests/theia-emu.json` | source commit and the SHA-256 of each file |
+| product layer | `meta-ivx` | recipes for any target, and the SDK |
+| board layer | `meta-ivx-bsp` | `targets/<board>.json`, kernel and board fixes |
+| emulator and bench layer | `meta-ivx-emu` | Theia, the update client, the security zone, the car's stand-ins; the `emu` profile, and `pi4` with `IVX_BENCH=1` |
+| Mender client | `meta-mender` | with the layer above |
+| Theia's packages | not a layer: `manifests/theia-<target>.json` | source commit and the SHA-256 of each file |
 
-We work on the mains (the owner, 23 December): `scripts/lock-mains` in `ivx` moves the lock, and the Theia commits in `MODULE.bazel`, to today's mains of our repositories; the lock then says what an image was built from. Run `scripts/ci host` before you push it. Each lock digest has its own checkout under `$IVX_WORKSPACE/<digest>/` (about 600 MB), so a pin change never alters sources another build reads. **Any change of the lock**, also a pin the image does not use, needs `scripts/bootstrap` and `--fetch-layers` again before the next build.
-
-## Starting a build
-
-Say on the subject that a build starts, and when it ends: one at a time on this machine. From a clean, committed clone of `ivx`:
-
-    export IVX_WORKSPACE=/bigdata/work/ivx-agl/work IVX_BUILD_DIR=/bigdata/work/ivx-emu/build-emu
-    export DL_DIR=/bigdata/work/ivx-agl/downloads SSTATE_DIR=/bigdata/work/ivx-emu/sstate
-    export IVX_SSTATE_MIRRORS=/bigdata/work/ivx-agl/sstate IVX_THEIA_DIST=/bigdata/work/ivx-emu/theia-dist-12b7ff0b
-    scripts/bootstrap emu
-    scripts/build-image emu --fetch-layers               # once per lock
-    nice scripts/build-image emu --build                 # the image
-    nice scripts/build-image emu --build --sdk           # its SDK
-    nice scripts/build-image emu --build --recipe mpd    # one recipe
-
-The default is 8 BitBake threads and `-j 12`. Keep it: the Pi 4 runs with 16 and `-j 16` were interrupted on an overloaded machine. When the owner's Windows machine runs (32 GB), bound the build: `BB_NUMBER_THREADS=6 PARALLEL_MAKE="-j 8"` inside `systemd-run --user --scope -p MemoryMax=8G`.
-
-`$IVX_BUILD_DIR/conf` is generated on every run: **a change made there by hand is lost**. A setting belongs in a layer (`meta-ivx-emu/conf/ivx-emu.inc`), or, if it is the machine's, in `scripts/check_image.py`.
-
-The image is `$IVX_BUILD_DIR/tmp/deploy/images/qemux86-64/agl-ivi-demo-qt-ivx-emu-<YYYYMMDDhhmmss>.wic.vmdk`, with a symlink without the stamp. The kernel is `bzImage-qemux86-64.bin` beside it. Beside it too: `….manifest` (every package) and **`….sources.json`** (every layer's commit, `ivx`'s own commit, Theia's hashes, the hashes of the generated `conf`). An image without a `sources.json` was not built this way.
-
-Measured on 22 December: a new build directory with a warm sstate took about 20 min in all (7037 objects wanted, 34 missed) and about 20 GB of disk. A rebuild after a change to one recipe's unit file took 5.5 min.
-
-**A new image replaces the last one**: BitBake removes the previous stamped `.wic.vmdk` and `.manifest` in that directory (its `.sources.json` stays behind). Copy an image you still need elsewhere before you rebuild, and do not rebuild while a guest runs from it.
-
-Then run the rig on it, naming the deploy directory (its default is the older tree's):
-
-    scripts/ci emu --image <stamped name> --deploy $IVX_BUILD_DIR/tmp/deploy/images/qemux86-64 --cases E01,E02,E03
-
-E03 fails on every new image until `integration/emu/levels.json` has its reference level; that file is the rig owner's (`nina-controller`).
-
-After removing a recipe, compare the package list with the last image's (`diff` of the two sorted `.manifest`). Dropping `nina-core` and mpd's pulse line also took `pipewire-pulse` and `libpulse` out: nothing else asked for them, so the image has **no PulseAudio socket**. A component that needs one must name it.
+A lock's sources are laid under `$IVX_WORKSPACE/<digest>/` (about 700 MB); a pin change never alters what another build reads. `scripts/bootstrap` and `--fetch-layers` lay them anew. Any change of the lock needs Bazel's lock file renewed with it.
 
 ## The System UI and the audio service
 
@@ -73,32 +135,7 @@ After removing a recipe, compare the package list with the last image's (`diff` 
 - `IVX_AUDIO_BACKEND=service`. With `pipewire` the System UI would be a second writer beside `ivx-audiod`.
 - The configure step stops if agl-compositor's protocol files are not found: without them the System UI would build and run, but as an ordinary window.
 - `[buildpaths]` from `do_package_qa` on a `-dbg` package: something was compiled from `${UNPACKDIR}`, which BitBake's prefix maps do not cover. Map it (`DEBUG_PREFIX_MAP`); do not silence the check.
-- For a quick compile without BitBake, use the SDK. One installed before 22 December evening lacks `qsb`, and `find_package(Qt6 COMPONENTS Quick)` stops there.
-
-## The older trees
-
-| Directory | What it is |
-|---|---|
-| `/bigdata/work/ivx-emu/build-qemux86-64` | the hand-configured emulator build up to `…-20261222152314`. The shared emulator and the rig's default `--deploy` still read its images. Do not build in it |
-| `/bigdata/work/ivx-emu/{build.sh,bb.sh}` | its scripts, superseded by the above |
-| `/bigdata/work/ivx-agl/work/59846339…` | the sources it read, with uncommitted files in `src/meta-ivx` and `src/meta-ivx-bsp`. All of them are on main now (`f5d671b`, `566939a`) or dropped: `nina-core` 0.7.1 and `ivx-nina-kiosk` (superseded by nina-car), mpd's pulse output (it was for the old Nina's radio) |
-| `/bigdata/work/ivx-agl/{downloads,sstate}` | shared caches, in use |
-
-Also under `/bigdata/work/ivx-emu/`, not part of the image build: `mender-server/` and `gs*` (local Mender and ground-station servers), `pki/` and `keys/` (dev CA and keys, mode 700/600: do not print), `rpm-check/`, `theia-rpm/`, `src/qtgrpc/`.
-
-## The SDK
-
-What: AGL's standard SDK for this image (`populate_sdk`), with Qt, PipeWire, gRPC and protobuf for the target, and the cross GCC 15.3.0. Used to build target tools outside BitBake (`aud-graph-check`, Theia's RPMs).
-
-The newest is `/bigdata/work/ivx-emu/sdk-20261223b` (from `ivx` `b6f1dbe`). It still has WAMR, which no image has since the plugin's lower part became a native node: do not use it. It has no `theia-node` package.
-
-Before it: `/bigdata/work/ivx-emu/sdk-20261223`: with `qsb`, and the generators for Protobuf and gRPC (Qt's `qtprotobufgen` and `qtgrpcgen`, `protoc-gen-nanopb`, `grpc_cpp_plugin`); a small project that uses them is in `/bigdata/work/ivx-emu/sdk-example`. `sdk-20261222` has no such generators and stays for the packages whose hash was made with it. The older `/bigdata/work/ivx-emu/sdk` stays until nobody names it (Theia's RPMs below were built with it). Unset `LD_LIBRARY_PATH` first. gRPC's CMake package does not configure in it (c-ares looks for `/include`): take gRPC through pkg-config. Rebuild it after a change to what the image carries that a tool links against.
-
-Use it from a clean environment. The installer's own post-relocate step failed to source the setup script because the calling shell had a library path set; the SDK works all the same when sourced like this:
-
-    env -i HOME="$HOME" PATH=/usr/bin:/bin sh -c '. /bigdata/work/ivx-emu/sdk-20261223/environment-setup-corei7-64-agl-linux && $CXX --version'
-
-`ivx-hmi` `audio/build-graph-check.sh` does exactly that.
+- For a quick compile of a plugin without BitBake, use the public SDK (`sdk/GUIDE.md`).
 
 ## Who may talk to the Databroker
 
@@ -106,14 +143,7 @@ Each image has a key of its own, made when it is put together and never kept (`m
 
 ## Theia in the image
 
-The image takes Theia's own RPMs unchanged from `/bigdata/work/ivx-emu/theia-dist-<commit>/` (`rpm/`, `ota/`, `manifest/`; one directory per commit of Theia's main, now `12b7ff0b`); `meta-ivx-emu/recipes-theia/` unpacks them. Where each part comes from:
-
-- `rpm/`: from the clone `/bigdata/work/ivx-emu/theia-rpm-4fde5217` (the name is of its first commit; it is moved, so that Bazel's cache is kept). The AGL toolchain and the RPM rule are only on Theia's branch `target/agl`, so main is merged into it locally, not pushed. Then `THEIA_AGL_SDK=/bigdata/work/ivx-emu/sdk`, `. ./env.sh`, `bazel build --config=agl --jobs=8 //packaging/theia:rpms`: 2.5 min from nothing, 10 s after a change to the supervisor. Its submodule `artheia` must be at the commit that main names. The `.venv` needs `nanopb`, `protobuf` and `build` beside `artheia`. x86_64 only.
-- `ota/`: byte-equal to `platform/runtime/ota` at that commit.
-- `manifest/`: `theia manifest services --out DIR`, without `zonal/` and without `certs/` (development certificates: do not copy them), and with `run_on_start: false` taken from `rds`, which the emulator's `test_base.py` expects to run.
-- The plugins' groups are added by `theia-rig` (`files/plugins.json`): one group for each plugin with `on_limit: stop_group`, so that one that keeps dying is given up alone. A supervisor older than `520ed977` ignores the word and ends as a whole.
-
-After changing a file there, update `manifests/theia-emu.json` in the same step, or the build refuses.
+The image takes Theia's own RPMs unchanged from a folder for one commit (`rpm/`, `ota/`, `manifest/`), named by `IVX_THEIA_DIST` and held against `manifests/theia-<target>.json`; `meta-ivx-emu/recipes-theia/` unpacks them. Development certificates are not copied. The plugins' groups are added by `theia-rig`. After changing a file there, update the manifest in the same step, or the build refuses.
 
 ## A Go program (Nina's core)
 
@@ -122,10 +152,6 @@ After changing a file there, update `manifests/theia-emu.json` in the same step,
 - Her build tags are `grpc,nosherpa` (`NINA_TAGS`). A tag goes into `GOBUILDFLAGS` (the compiler) **and** `GO_INSTALL` (`update_modules`). With it in `GO_INSTALL` alone she builds, and ends at once in the image: "gRPC is not in this build". Without `nosherpa` she needs two ready-made speech libraries that the car does not use.
 - `GO_DYNLINK = ""`, or the image gets Go's own shared library too.
 - A package with a private library that another of its files needs by a versioned name: `SKIP_FILEDEPS`, or dnf refuses it in `do_rootfs`.
-
-## Trying it without KVM
-
-While VirtualBox runs, QEMU cannot start with KVM ("Device or resource busy"). A guest in software emulation boots in about half a minute and shows what works, not how fast: `subj cat s-63459f43 steps/step5/guest-b.py` starts one with `TCG=2`. Leave 8 GB of memory free. A new package can be tried in it before an image is built: copy the RPM in and `rpm -i` it.
 
 ## Adding or changing a recipe
 
@@ -136,32 +162,15 @@ While VirtualBox runs, QEMU cannot start with KVM ("Device or resource busy"). A
 5. Removing or renaming a recipe: look for its `.bbappend` in the other layers first. BitBake refuses to parse an append without a recipe. Move both pins in one commit.
 6. On the emulator, check it is there and running (`emulator/GUIDE.md`).
 
-## What broke, by log (`/bigdata/work/ivx-emu/`)
+## What broke, and what it was
 
-| Log | What failed | What fixed it |
+| What you see | Why | Do |
 |---|---|---|
-| `build-1` | after 1 h 40 min, "When reparsing …agl-ivi-demo-qt.bb:do_…, the basehash value changed" on the image's tasks (111 errors) | the image's bbappend in `meta-ivx-emu` was edited during the build (`7a3b73e`, committed 10:56; the build ran 10:27 to 12:11). Inferred from the times; the next run did not show it |
-| `build-2` | `qtgrpc-native` `do_compile`: the host GCC lacked `-ftrivial-auto-var-init=pattern` | `meta-ivx-emu` `a5f71bc`, `ad80b9a` (`qtgrpc_%.bbappend`) |
-| `build-3` | `etcd-cpp-apiv3` `do_configure` under CMake 4 | `053a73d`: `CMAKE_POLICY_VERSION_MINIMUM=3.5` |
-| `build-4` | `nina-core` `do_package_qa`: `file-rdeps` on its private `libonnxruntime.so` | `f27bf26`: skip `file-rdeps` |
-| `build-5` | `do_rootfs`: dnf could not resolve the same private library | `4b490b8`: no generated file dependencies for nina-core |
-| `build`, `build-6` | succeeded (first images) | |
-| `bb-check`, `bb-shell`, `bb-weston` | single recipes (`ivx-qml-grpc-check`, `ivx-shell`, `weston-ini-conf`), succeeded | |
-| `build-7` to `build-9`, `build-11` | succeeded: kernel config (TIPC, hidraw, uhid), shell, Theia factory base | |
-| `build-10` | `theia-rig` `do_package_write_rpm`: "…/recipe-sysroot/etc/group doesn't exist" | static user and group tables (`files/ivx-passwd`, `files/ivx-group`, `USERADD_*_TABLES` in `ivx-emu-mender.inc`) |
-| `sdk-1` | `populate_sdk`, succeeded | |
-| `build-12` to `build-15` | succeeded: flexgw simulator, VSS feeder, PipeWire tools and the WirePlumber fragment (`build-15`, image `…-20261222152314`) | |
-
-## Raspberry Pi 4
-
-**Not built.** What is known:
-
-- `/bigdata/work/ivx-agl/run-build.sh` runs `ivx`'s own entry points (`scripts/bootstrap pi4`, then `scripts/build-image pi4 --fetch-layers --build`) from a checkout of `ivx` at `10762bc`, then `populate_sdk`. Its build directory is `work/59846339…/agl-tree/build-pi4.HXLDW7` (`MACHINE = "raspberrypi4-64"`).
-- 20 December: two runs (`build.log`, `full.log`) ended "Execution was interrupted" after about 30 min each; the machine was overloaded (16 threads, `-j 16`).
-- 21 December: `bb-nina.log` failed in `libpisp` `do_compile` (`meta-raspberrypi`). A `libpisp_%.bbappend` and a kernel `tipc.cfg` are in `meta-ivx-bsp/dynamic-layers/raspberrypi/` (`566939a`); whether they fix the build is **not known**: the only later run that reached libpisp's compile (`probe.log`) was stopped before it ended.
-- No image or SDK for the board exists on this machine.
-- That build directory's `tmp` (66 GB, no image) was removed on 22 December; its `conf`, the logs and the sstate are kept.
-
-## Not known
-
-- Whether the libpisp fix is enough for a Pi 4 build.
+| "When reparsing … the basehash value changed" on the image's tasks | a layer was edited while the build ran | touch no layer that a build reads |
+| a package is "neither a recipe nor a generated package" at the very end | a package list names the recipe | look the name up in `pkgdata` |
+| `do_fetch` fails with `NetworkAccess` | the source is not in `downloads/` | run with `-k` to see all that are missing, then ask the owner for just those |
+| "…/recipe-sysroot/etc/group doesn't exist" | a user without a fixed number | static tables (`USERADD_*_TABLES`) |
+| `[buildpaths]` from `do_package_qa` | something was compiled outside the prefix maps | map it (`DEBUG_PREFIX_MAP`); don't silence the check |
+| a loop that waits for BitBake never ends, or a start says "another build runs" | `pgrep -f` finds the shell that has the pattern in its own command | write `bitbak[e]`, or put the loop in a file |
+| the disk fills up over weeks | `tmp/cache/bb_cache.dat.*`: one of half a GB for each changed setting | only the newest is read; the others can go |
+| a kernel in the SDK | `systemd` recommends modules of it | `PACKAGE_EXCLUDE` |

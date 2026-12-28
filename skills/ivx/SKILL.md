@@ -19,11 +19,11 @@ repeat the design; it says how the work is done.
 | the working rules: commit to main, subjects, who owns what today, what a report and a gate are, the shared machines' rules, images and updates, what needs the owner's word | `workflow/GUIDE.md` | revisor |
 | **Building** | | |
 | build and test ivx-hmi and ivx with Bazel: the entry points (`scripts/bazel`, `scripts/ci`), the Qt 6.12 toolchain, the hosted runs, artifacts, what breaks | `build-bazel/GUIDE.md` | ivx |
-| build the AGL image with Yocto: the layers and their pins, the build trees on the build machine, starting a build and how long it takes, the SDK, adding a recipe, what breaks | `build-yocto/GUIDE.md` | ivx |
+| build the AGL image with Yocto: a new build machine from zero, a build without keys, comparing two machines, the public SDK, the layers and their pins, adding a recipe, what breaks | `build-yocto/GUIDE.md` | ivx |
 | **Running** | | |
 | the emulator: what it is made of, starting and stopping a guest, reaching it, the shared service and what may not be touched, the speaker capture, reading the guest's units and logs | `emulator/GUIDE.md` | ivx |
 | the emulator test rig (`ivx` `integration/emu/`): its cases, running one, reading its evidence, adding a case | `emu-rig/GUIDE.md` | nina-controller |
-| the bench board (Raspberry Pi 4): reaching it, what is on it, the display slice, installing an image on trial | `board-pi4/GUIDE.md` | ivx-image |
+| the bench board (Raspberry Pi 4): a new card step by step, the clock, networks, the board's settings, an update through the ground station, what breaks | `board-pi4/GUIDE.md` | ivx-image |
 | **Subsystems** | | |
 | audio on a target: PipeWire and WirePlumber as AGL ships them, what the audio service writes and what it never writes, the WirePlumber fragment, `aud-graph-check`, reading a `pw-dump` | `audio-graph/GUIDE.md` | ivx |
 | the contract profiles and the host SITL in `ivx`: the oracle, traces, scenarios, adding an invariant | `contracts-sitl/GUIDE.md` | ivx |
