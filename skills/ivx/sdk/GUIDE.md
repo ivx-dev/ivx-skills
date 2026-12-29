@@ -157,6 +157,9 @@ The repository's top `CMakeLists.txt` builds the plugin alone against an `ivx-hm
 
 `package.sh` also sees to these, each learnt from a package that was wrong:
 - `umask 022`: the car refuses a folder that a group may write.
+- what `plugin.yaml` names under `system`, beyond services, folders and memory_mb, the package asks of the car by name
+  (`ivx-plugin-key(system.address_families)`). A plugin of the supervisor without it is refused: Weather 0.2.2 was, in a guest, after its release. So a
+  release is started in a guest before its tag.
 - no debug information (a program of 16 MB is 0.7 MB without), and no folder's name of the machine that built it (`-ffile-prefix-map`): two builds in
   different folders were the same rpm to the byte. This came after 0.1.1: three plugins were built with it for both boards, none is released yet. Who needs the debug information builds the tag again with the same SDK.
 

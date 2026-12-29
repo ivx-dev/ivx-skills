@@ -47,9 +47,15 @@ if find "$build/stage" -type f -exec sh -c 'readelf -d "$1" 2>/dev/null | grep -
 fi
 readelf -h "$build/stage/usr/libexec/ivx/$plugin/$plugin" | grep -q -i "Machine:.*$(echo "$machine" | tr _ -)"
 interface=$(cat "$hmi/plugins/INTERFACE")
+# What came under `system` in plugin.yaml after the interface had its number, the package asks of the car by name (meta-ivx,
+# ivx-plugin-interface.bbclass, says the same): a car that does not know it refuses the package before anything is changed.
+keys=$(python3 -c 'import sys, yaml
+for key in sorted(set(yaml.safe_load(open(sys.argv[1])).get("system") or {}) - {"services", "folders", "memory_mb"}): print("ivx-plugin-key(system.%s)" % key)' "$src/plugin.yaml")
+for key in $keys; do needs="$needs${needs:+ }$key"; done
 rpmbuild -bb "$src/packaging/plugin.spec" --target "$arch" --define "_topdir $build/rpm" --define "stage $build/stage" \
     --define "plugin $plugin" --define "version $version" --define "interface $interface" ${needs:+--define "needs $needs"}
 rpm -qp --requires "$build/rpm/RPMS/$arch"/*.rpm | grep -q -x "ivx-plugin-interface = $interface"
+for key in $keys; do rpm -qp --requires "$build/rpm/RPMS/$arch"/*.rpm | grep -q -x -F "$key"; done
 # mender-artifact is the SDK's
 tool=$(in_sdk sh -c 'command -v mender-artifact')
 MENDER_ARTIFACT=$tool python3 -B "$hmi/market/release.py" plugin --machine "$machine" --qt 6.12.0 -o "$out" "$build/rpm/RPMS/$arch"/*.rpm
