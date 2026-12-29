@@ -5,7 +5,8 @@ never done from that machine.
 
 Written by `claudia`, 28 December 2026, from `ivx-hmi` main `6057246` (the plugin's build: `ec17d2a`) and `meta-ivx`'s `ivx-sdk` recipe (`dynamic-layers/qt6-layer/recipes-ivx/ivx-sdk/ivx-sdk.bb`,
 branch `sdk-wip`). Each command carries its state: **run** (tried that day, with the image's own SDKs of 27 December for `emu` and `pi4`, AGL 22.0.1,
-Qt 6.12.0, GCC 15.3.0) or **not yet run** (it needs an `ivx-sdk` release, which does not exist yet). The design is `ivx-docs`
+Qt 6.12.0, GCC 15.3.0). Since 28 December 2026 `ivx-sdk` has releases, and on 29 December the first plugin (`ivx-plugin-search` 0.1.1) was
+released by its own CI with this folder's `release.yml`. The design is `ivx-docs`
 `design/IVX-PLT/IVX_Plugin_Release_v0.1.md`; the rules are `security/GUIDE.md` (The SDK, development machines and plugin CI); a plugin's own
 parts are `plugin/GUIDE.md`.
 
@@ -25,7 +26,7 @@ One SDK per kind of board; the two are not interchangeable:
 
 Both run on an x86-64 Linux host. The image's SDK unpacks to 6.1 GB for `emu` (a 1.3 GB installer); `ivx-sdk` is smaller.
 
-## Getting it (not yet run: no release exists)
+## Getting it (run)
 
     TAG=...                                     # the release you build against; a plugin's CI pins it with the installer's sum
     mkdir -p ~/ivx-sdk/dl && cd ~/ivx-sdk/dl
@@ -135,26 +136,37 @@ Found while trying (for `ivx-hmi` `market/`, reported):
 - **Never from a development machine**: signing anything (the listing, a package, a bundle); holding the release key, a
   unit pack or an operator certificate; installing in a car or on the bench board; a guest that is not yours.
 
-## A plugin's CI (the template; not yet run as a whole)
+## A plugin's CI (run: `ivx-plugin-search` 0.1.1, 29 December 2026)
 
-`release.yml` (this folder) is `.github/workflows/release.yml` of a plugin's own repository, with `plugin.spec` as
-`packaging/plugin.spec`. On a tag `vX.Y.Z` it:
+Three files of this folder go into a plugin's own repository; what is the plugin's own is marked CHANGE:
 
-1. takes the tagged commit, and `ivx-hmi` by its pinned tag, refusing it when the tag's commit is not the pinned one. The
-   tag must be `plugin.yaml`'s version.
-2. for each board: downloads that board's `ivx-sdk` installer of the pinned tag, checks it against the pinned SHA-256
-   (`sha256sum --check --strict`), installs it, builds in a clean environment, runs the checks above, packs with
-   `plugin.spec` and `release.py plugin`;
+| here | there |
+|---|---|
+| `release.yml` | `.github/workflows/release.yml` |
+| `package.sh` (executable) | `packaging/package.sh`, the same file in every repository |
+| `plugin.spec` | `packaging/plugin.spec`, with the plugin's licence |
+
+The repository's top `CMakeLists.txt` builds the plugin alone against an `ivx-hmi` checkout given as `-DIVX_HMI=FOLDER`: take
+`ivx-plugin-search`'s as the example. On a tag `vX.Y.Z` the workflow:
+
+1. takes the tagged commit, and `ivx-hmi` by the commit that `MODULE.bazel` names, so that it is what the tests ran with. The tag, `plugin.yaml`
+   and the plugin's process must say the same version.
+2. for each board: downloads the `ivx-sdk` installer of the pinned tag, checks it against the pinned SHA-256, installs it, and runs `package.sh`,
+   which builds in a clean environment, makes the checks above and packs. The same line by hand gives the same rpm.
 3. makes the GitHub Release `vX.Y.Z`: one package per board, and a `SHA256SUMS`.
 
-It holds no secret but the job's own token (`contents: write`, for the release) and uses no third-party action. Moving
-a pin (SDK tag and sums, `ivx-hmi` tag and commit) is a reviewed commit. The car believes the release only once a
-signed listing names its sums. The listing is made with `release.py listing` and signed with the release key, apart,
-never in a CI.
+`package.sh` also sees to these, each learnt from a package that was wrong:
+- `umask 022`: the car refuses a folder that a group may write.
+- no debug information (a program of 16 MB is 0.7 MB without), and no folder's name of the machine that built it (`-ffile-prefix-map`): two builds in
+  different folders were the same rpm to the byte. This came after 0.1.1: three plugins were built with it for both boards, none is released yet. Who needs the debug information builds the tag again with the same SDK.
 
-Open (not this guide's to decide): today's car checks each package's own signature (`market/README.md`), while the
-design trusts a package through the listing's SHA-256 alone; where CI's `mender-artifact` comes from (the SDK's host tools
-would be the place); and the `.mender` changing from run to run, against the rule that a second run gives the same sums.
+**The SDK has to be as young as the car's software.** Theia's node is linked into the plugin: one built with an older SDK runs, but does not know what the
+car's tree file asks of it (Search 0.1.0 took the limits of its log file for a part of the file's name). So a new car software brings a new `ivx-sdk`
+release, and the plugin's next version moves the pin (tag and both sums).
+
+It holds no secret but the job's own token (`contents: write`, for the release) and uses no third-party action. Moving a pin is a reviewed commit. The
+car believes the release only once a signed listing names its sums. The listing is made with `release.py listing` and signed with the release key,
+apart, never in a CI. `mender-artifact` comes from the SDK's host tools. The `.mender` differs from run to run (it holds the time); the rpm in it does not.
 
 ## What breaks (each was run)
 

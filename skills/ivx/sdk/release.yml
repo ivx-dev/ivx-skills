@@ -1,9 +1,6 @@
-# A plugin repository's release, as a template: .github/workflows/release.yml, with packaging/plugin.spec beside it (this folder's).
 # On a tag vX.Y.Z: the plugin, cross-built for each machine the car has with the published SDK, checked, packed, and a GitHub Release
-# with one package per machine and a SHA256SUMS. The listing that a car believes is made and signed apart (sdk/GUIDE.md).
-#
-# NOT YET RUN as a whole: ivx-dev/ivx-sdk has no release, ivx-hmi has no tag to pin and no entry point that builds one plugin alone,
-# and the step that packs needs mender-artifact (see the guide). The lines that were tried by hand say so.
+# with one package per machine and a SHA256SUMS. The listing that a car believes is made and signed apart. The template of ivx-skills
+# (skills/ivx/sdk: GUIDE.md), as ivx-plugin-search 0.1.1 was released with it: the lines with CHANGE are the plugin's own.
 #
 # What it holds: no secret but the job's own token, for the release; no third-party action; the pins below, each moved only by a
 # reviewed commit.
@@ -14,65 +11,51 @@ on:
 permissions:
   contents: write
 env:
-  PLUGIN: weather                     # its name, as its folders have it
-  NEEDS: ca-certificates              # what its system part needs of the car besides the System UI
-  IVX_SDK_TAG: "TAG"                  # a release of ivx-dev/ivx-sdk
-  IVX_HMI_TAG: "TAG"                  # the ivx-hmi that it is built against: plugins/common, plugins/plugin.cmake, plugins/INTERFACE
-  IVX_HMI_COMMIT: "COMMIT"            # that tag's commit, in full: a tag that moved is refused
+  PLUGIN: NAME                                              # CHANGE: plugin.yaml's name
+  NEEDS: ca-certificates                                    # CHANGE: plugin.yaml's system part, or ""
+  IVX_SDK_TAG: lock-dc4026ec1efe                            # a release of ivx-dev/ivx-sdk
+  IVX_HMI_COMMIT: COMMIT                                    # CHANGE: MODULE.bazel's, whole: ivx-hmi has no tags
 jobs:
   release:
     runs-on: ubuntu-24.04
+    timeout-minutes: 60
     steps:
       - name: sources
         run: |
-          git init -q src && git -C src fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA" && git -C src checkout -q FETCH_HEAD
-          git clone -q --depth 1 --branch "$IVX_HMI_TAG" https://github.com/ivx-dev/ivx-hmi hmi
+          at() { git init -q "$1" && git -C "$1" fetch -q --depth 1 "https://github.com/$2" "$3" && git -C "$1" checkout -q FETCH_HEAD; }
+          at src "$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          at hmi ivx-dev/ivx-hmi "$IVX_HMI_COMMIT"
           test "$(git -C hmi rev-parse HEAD)" = "$IVX_HMI_COMMIT"
-          # the version is plugin.yaml's, and the tag says the same
+          grep -q "commit = \"$IVX_HMI_COMMIT\"" src/MODULE.bazel   # what the tests were run with
+          # the version is plugin.yaml's, and the tag and the process say the same
           v=$(sed -n 's/^version: *//p' src/plugin.yaml | tr -d '"'); test "v$v" = "$GITHUB_REF_NAME"; echo "VERSION=$v" >> "$GITHUB_ENV"
+          grep -q "\"$v\"" src/apps/NAMEPlugin/impl/NAMEPlugin_handlers.cc   # CHANGE
       - name: host tools
-        # and mender-artifact (4.4 was tried), for market/release.py: from where is open (sdk/GUIDE.md)
-        run: sudo apt-get install -y --no-install-recommends rpm cpio python3-yaml
+        run: sudo apt-get update -q && sudo apt-get install -y --no-install-recommends rpm cpio python3-yaml
       - name: build, check and pack for each machine
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
           mkdir -p out
-          # target  SDK asset                          its SHA-256  setup script                            rpm arch   machine
+          # target, the SDK's asset, its SHA-256, its setup script, the rpm's arch, the machine
           while read -r target asset sum setup arch machine; do
             gh release download "$IVX_SDK_TAG" -R ivx-dev/ivx-sdk -p "$asset" -D dl
             echo "$sum  dl/$asset" | sha256sum --check --strict
-            sh "dl/$asset" -y -d "$RUNNER_TEMP/sdk-$target" >/dev/null
+            env -i HOME="$HOME" PATH=/usr/bin:/bin LANG=C.UTF-8 sh "dl/$asset" -y -d "$RUNNER_TEMP/sdk-$target" > /dev/null
             rm -f "dl/$asset"
-            # The SDK from a clean environment: no library path, a short PATH (sdk/GUIDE.md, What breaks).
-            env -i HOME="$HOME" PATH=/usr/bin:/bin LANG=C.UTF-8 SOURCE_DATE_EPOCH="$(git -C src log -1 --format=%ct)" sh -euc '
-              . "$1/$2"
-              rm -rf hmi/plugins/$3 && cp -a src hmi/plugins/$3
-              echo "ivx-hmi has no entry point that builds one plugin alone yet: the weather split adds it" >&2; exit 1
-              cmake -S hmi -B "build-$4" -G Ninja -DCMAKE_BUILD_TYPE=Release -DIVX_THEIA=ON      # with that entry point
-              ninja -C "build-$4" -j4
-              DESTDIR="$PWD/stage-$4" cmake --install "build-$4"
-            ' sh "$RUNNER_TEMP/sdk-$target" "$setup" "$PLUGIN" "$target"
-            # the checks: Qt from the target's sysroot, no library search path, the interface it was built with
-            grep '^Qt6_DIR:' "build-$target/CMakeCache.txt" | grep -q "/sysroots/$(basename "$setup" | sed 's/^environment-setup-//')/usr/lib/cmake/Qt6$"
-            if find "stage-$target" -type f -exec sh -c 'readelf -d "$1" 2>/dev/null | grep -q -E "RPATH|RUNPATH"' sh {} \; -print | grep .; then
-              echo "a library search path in what was built" >&2; exit 1
-            fi
-            interface=$(cat hmi/plugins/INTERFACE)
-            SOURCE_DATE_EPOCH="$(git -C src log -1 --format=%ct)" rpmbuild -bb src/packaging/plugin.spec --target "$arch" \
-                --define "_topdir $PWD/rpm-$target" --define "stage $PWD/stage-$target" --define "plugin $PLUGIN" \
-                --define "version $VERSION" --define "interface $interface" ${NEEDS:+--define "needs $NEEDS"}
-            rpm -qp --requires rpm-$target/RPMS/$arch/*.rpm | grep -q -x "ivx-plugin-interface = $interface"
-            python3 -B hmi/market/release.py plugin --machine "$machine" --qt 6.12.0 -o out rpm-$target/RPMS/$arch/*.rpm
+            src/packaging/package.sh "$RUNNER_TEMP/sdk-$target/$setup" "$PWD/src" "$PWD/hmi" "$PWD/build-$target" \
+                "$PLUGIN" "$VERSION" "$arch" "$machine" "$NEEDS" "$PWD/out"
           done <<'TARGETS'
-          emu ASSET-qemux86-64.sh       SHA256 environment-setup-corei7-64-agl-linux corei7_64 x86_64
-          pi4 ASSET-raspberrypi4-64.sh  SHA256 environment-setup-aarch64-agl-linux   aarch64   aarch64
+          emu agl-glibc-x86_64-ivx-sdk-corei7-64-qemux86-64-toolchain-22.0.1.sh 05b16893e6072767da29e031bdcc4162a40f15dd2a2237e186e9f00c35bb82ec environment-setup-corei7-64-agl-linux corei7_64 x86_64
+          pi4 agl-glibc-x86_64-ivx-sdk-aarch64-raspberrypi4-64-toolchain-22.0.1.sh 93f835daa826c4df3ac688ac2f48b6ddc96663cbe17a93fdcc1ad440e73e766e environment-setup-aarch64-agl-linux aarch64 aarch64
           TARGETS
+          test "$(ls out/*.mender | wc -l)" = 2
       - name: the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd out && sha256sum -- *.mender > SHA256SUMS && cat SHA256SUMS
+          # CHANGE: LICENCE, the plugin's own, in the notes below
           gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --verify-tag --title "$PLUGIN $VERSION" \
-              --notes "Built against ivx-sdk $IVX_SDK_TAG and ivx-hmi $IVX_HMI_TAG ($IVX_HMI_COMMIT), plugin interface $(cat ../hmi/plugins/INTERFACE)." -- *.mender SHA256SUMS
+              --notes "Built against ivx-sdk $IVX_SDK_TAG and ivx-hmi $IVX_HMI_COMMIT, plugin interface $(cat ../hmi/plugins/INTERFACE). Licence: LICENCE; the source is this tag's." -- *.mender SHA256SUMS

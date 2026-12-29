@@ -15,7 +15,7 @@
 %global _binary_payload w19.zstdio
 # The same sums from a second run: times from SOURCE_DATE_EPOCH (the tagged commit's), no build host.
 %global use_source_date_epoch_as_buildtime 1
-%global clamp_mtime_to_source_epoch 1
+%global clamp_mtime_to_source_date_epoch 1
 %global _buildhost reproducible
 Name:      ivx-plugin-%{plugin}
 Version:   %{version}
