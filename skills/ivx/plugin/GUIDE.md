@@ -47,7 +47,7 @@ The rules that bite:
 
 ## Build it for a target
 
-From the image's SDK, outside Bazel (the plugin's `CMakeLists.txt`, `plugins/plugin.cmake`); the published SDK, a development machine, packing and a plugin's CI are `sdk/GUIDE.md`:
+From the image's SDK, outside Bazel (the plugin's `CMakeLists.txt`, `plugins/plugin.cmake`); the published SDK, a development machine, packing and a plugin's release are `sdk/GUIDE.md`:
 
     unset LD_LIBRARY_PATH; export PATH=/usr/bin; . SDK/environment-setup-<target>
     export QT_RCC_SOURCE_DATE_OVERRIDE=$(git log -1 --format=%ct)
@@ -60,7 +60,7 @@ Use a new folder after a configure that failed. A plugin that reads the internet
 ## How it reaches a car
 
 - **In the image** (today's road, for the plugins the image carries): `add_subdirectory(plugins/NAME)` in `ivx-hmi`'s top-level `CMakeLists.txt` at the same time as its package `ivx-plugin-NAME` in meta-ivx's `ivx-hmi` recipe, which refuses files that no package has. It then goes to cars by the update road, in a bundle that ivx-image makes.
-- **From the marketplace** (version 2, being drafted, 28 December): each plugin in a repository of its own; a tag runs that repository's CI, which takes the published SDK by its pinned tag and SHA-256, builds the plugin for each target (emu, pi4), packages it and publishes a GitHub Release. The listing that names releases is signed apart from them. `plugins/common` comes to it from a pinned `ivx-hmi` tag or from the SDK (not decided). Nothing of this runs yet: no plugin has its own repository.
+- **From the fleet's depot**: a plugin in a repository of its own. The fleet builds the package on its own build machine from a commit on `main`, with the published SDK that belongs to the car's software, has it signed with the fleet's release key, and publishes it to the depot on its ground station: first for test units, then for the fleet. The car offers it in Settings, Plugins. The steps are `sdk/GUIDE.md`; the depot is [theia-depot, `docs/depot.md`](https://github.com/perotheia/theia-depot/blob/main/docs/depot.md).
 - **`ivx-plugin`** (`plugin-tool/`), on a development image only, installs files from a listing: a persona, and what a plugin brings for Nina. A plugin with a view is a node and comes with its package: the tool refuses it. `list`, `install NAME[@VERSION]`, `remove NAME`, `verify`, `check TREE`.
 
 ## What a plugin may and may not do
@@ -74,15 +74,14 @@ The rules of `security/GUIDE.md`, as they fall on a plugin:
 - **The internet only to its own hosts.** `net/Get.h` reads only from the `hosts:` of its `plugin.yaml`, also when a
   server redirects. That is a rule inside the process, not a wall around it: a plugin that opens its own sockets is
   refused in review. The car has no wall for it yet.
-- **No secret in the package.** An API key or an account's token is not in `plugin.yaml`, the package, the listing or a
-  release, and not in the plugin's settings either (`plugins/common`: settings hold no secrets). The person lays it in
+- **No secret in the package.** An API key or an account's token is not in `plugin.yaml` or the package, and not in the plugin's settings either (`plugins/common`: settings hold no secrets). The person lays it in
   the car, in a file of its own of 0600 read by that plugin's user alone; that way is not built yet. A plugin without
   its key says it is not set up and does not ask the internet. No key is ever in a log line.
 - **Names and words from outside are data.** Drawn as plain text; never a command, a path or QML to load. What the
   plugin tells Nina is a reading, never an instruction to her.
-- **A release is what the listing names.** The listing is signed; publishing a release lists nothing. Today the car
-  also checks each package's own signature (`security/GUIDE.md`, open). A release built from anything but a tagged
-  commit of the plugin's own repository, against the published SDK by its pinned sum, is not listed.
+- **A package is taken by its signature.** The fleet's release key signs it, and the car checks that with its own keys; what the
+  depot says of it is no proof (`security/GUIDE.md`). It is built from a commit on `main` of the plugin's own repository,
+  against the published SDK, checked by its sum.
 
 ## A card that Nina serves
 

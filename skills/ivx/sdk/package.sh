@@ -1,8 +1,7 @@
 #!/bin/sh
-# One machine's package, built with the SDK for it, checked and packed: what .github/workflows/release.yml runs for each, and
-# the same by hand:
+# One machine's package, built with the SDK for it, checked and packed:
 #   packaging/package.sh SDK-SETUP-SCRIPT SOURCE IVX-HMI BUILD PLUGIN VERSION RPM-ARCH MACHINE NEEDS OUT [MORE...]
-# All folders whole paths. Unsigned: the listing that a car believes is made and signed apart. MORE: CMake's arguments for this
+# All folders whole paths. Unsigned: the fleet's release key signs it when it is published to the depot. MORE: CMake's arguments for this
 # build (-DNAME=VALUE), and --check=SCRIPT, each run as SCRIPT STAGE on what is installed before it is packed: one that fails
 # stops the package.
 set -eu

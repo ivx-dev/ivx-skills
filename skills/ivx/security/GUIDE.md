@@ -50,23 +50,23 @@ Written from the work of December 2026: the first bench board's updates, its col
 - An update is installed only when the car is parked and no call is on; nothing is installed on the bench board between
   22:00 and 08:00.
 
-## The SDK, development machines and plugin CI
+## The SDK, development machines and a plugin's release
 
 - **An SDK is taken by its tag and checked by its sum** (`SHA256SUMS` of the release, compared in full) before it is
-  unpacked; an SDK from anywhere else, or one whose sum does not match, is not used. Plugin CI pins both, tag and sum, in
-  its workflow; moving the pin is a reviewed commit.
+  unpacked; an SDK from anywhere else, or one whose sum does not match, is not used.
 - **A development machine holds no fleet key, no unit pack, no operator certificate for a car and no test account's
   files.** It builds and tests in host builds and in emulator guests; it does not sign, and it installs nothing in a car.
   A guest it runs enrols only with a test station.
-- **What a plugin's CI may hold:** the repository's own `GITHUB_TOKEN` with `contents: write` to publish its release,
-  and nothing else. No fleet key, no signing key, no account's token, no SDK of its own making. Its actions are pinned by
-  commit, not by tag. A release carries the package for each target and a `SHA256SUMS`. The package (rpm) is
-  reproducible: a second run gives the same sum. The `.mender` around it is not yet (its header carries the time it
-  was made): compare the packages inside, and the difference is a finding to close.
-- **A release alone is not trusted.** Publishing a release lists nothing: listing a plugin is the marketplace owner's
-  signed act, after the review of that tag. Today the car checks each package's own signature; the design (marketplace
-  v2) moves the trust to the signed listing's sum of each release. Until that is built and decided, a plugin from a
-  release is signed like any other package before a car takes it. Open.
+- **A plugin's repository publishes no package.** A CI that it has runs its checks and holds the repository's own `GITHUB_TOKEN`
+  with `contents: read`, and nothing else: no fleet key, no signing key, no account's token. Its actions are pinned by commit, not by tag.
+- **A fleet builds a plugin itself, from a commit on `main`, and publishes it to its own depot** ([theia-depot, `docs/depot.md`](https://github.com/perotheia/theia-depot/blob/main/docs/depot.md)). The commit is written down with it.
+  The package (rpm) is reproducible: a second run gives the same sum. The `.mender` around it is not yet (its header carries the time it was made):
+  compare the packages inside, and the difference is a finding to close.
+- **Who may sign and who may offer.** A person with the role `release`, or in a development fleet its build tool, asks for the signature with
+  their own key; the vault checks that and signs. A build tool may offer a package to test units named one by one. Offering it to the fleet, and
+  taking it back, is a person's.
+- **The depot is not trusted by the car.** The car takes a package by its signature, checked with the keys in its own security zone, and none older than
+  the highest version it ever ran.
 - **Nothing private goes into a public build:** the private plugins (and their code) are built only on the build
   machine, from their private repositories, by read-only deploy keys that the owner adds. Such a key opens one repository,
   cannot write, and lives in a 0600 file on that machine only.
