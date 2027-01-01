@@ -175,6 +175,9 @@ machine and publishes it to its own depot:
   makes the package ask for `ivx-plugin-rights(NAME.…)`, the word meta-ivx's `ivx-plugin-interface.bbclass` makes from the same files
   (navigation 0.4.7: `navigation.78f78eb6967c2320`, as the image's). A repository with a `*.scope` and no `--scope` is refused, so that no
   plugin is packed without its rights by mistake (1 January 2027).
+  The system package must provide the same word: the units of today have an `ivx-hvac-system` without `ivx-plugin-rights(hvac.…)`,
+  so they refuse the Climate package, as they should; the next image brings it (1 January 2027). `rpmlib(...)` words are rpm's own:
+  never put them in the needs.
 - one library search path is allowed: a RUNPATH of exactly `$ORIGIN`, the plugin's own view folder (a view and its items beside it,
   as the navigation's). Any other RUNPATH, a second entry, `$ORIGIN/..` or an RPATH is refused.
 - the log as the image of that machine has it: for `x86_64`, the emulator alone, the script adds `-DIVX_PLUGIN_LOG=/var/log/ivx` and
