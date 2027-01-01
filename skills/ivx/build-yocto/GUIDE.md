@@ -48,7 +48,8 @@ set the sysctl to 0). `$I` written out in full, as AppArmor takes no variables:
 
 The way back, when the machine builds no more images: `sudo apparmor_parser -R /etc/apparmor.d/ivx-bitbake && sudo rm
 /etc/apparmor.d/ivx-bitbake`. The profile names the path of the lock's BitBake (`work/LOCK/agl-tree/external/bitbake`): a build from
-another folder is refused again, which is meant (1 January 2027).
+another folder is refused again, which is meant. Not tried: the error was seen on a 24.04 machine (1 January 2027), but that
+machine builds no image (its images are built elsewhere), so this profile was never installed or a build run with it.
 
 ### 2. The mark that this machine has no keys
 
@@ -195,7 +196,7 @@ The image takes Theia's own RPMs unchanged from a folder for one commit (`rpm/`,
 | "When reparsing … the basehash value changed" on the image's tasks | a layer was edited while the build ran | touch no layer that a build reads |
 | a package is "neither a recipe nor a generated package" at the very end | a package list names the recipe | look the name up in `pkgdata` |
 | `do_fetch` fails with `NetworkAccess` | the source is not in `downloads/` | run with `-k` to see all that are missing, then ask the owner for just those |
-| "User namespaces are not usable by BitBake, possibly due to AppArmor" | Ubuntu 24.04 refuses user namespaces | the owner installs the `ivx-bitbake` profile (step 1) |
+| "User namespaces are not usable by BitBake, possibly due to AppArmor" | Ubuntu 24.04 refuses user namespaces | the owner installs the `ivx-bitbake` profile (step 1; not tried yet) |
 | "…/recipe-sysroot/etc/group doesn't exist" | a user without a fixed number | static tables (`USERADD_*_TABLES`) |
 | `[buildpaths]` from `do_package_qa` | something was compiled outside the prefix maps | map it (`DEBUG_PREFIX_MAP`); don't silence the check |
 | a loop that waits for BitBake never ends, or a start says "another build runs" | `pgrep -f` finds the shell that has the pattern in its own command | write `bitbak[e]`, or put the loop in a file |
