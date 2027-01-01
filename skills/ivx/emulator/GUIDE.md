@@ -22,6 +22,9 @@ black. It is not the graphics card: the NVIDIA's render node (`egl-headless,rend
       meson setup build src --prefix=$V --libdir=lib --buildtype=release -Dvenus=false -Dvideo=false -Dtests=false && ninja -C build install
       LD_LIBRARY_PATH=$V/lib ./demo start ...     # the guest's QEMU alone: check /proc/<qemu>/maps names $V/lib/libvirglrenderer.so.1.11.0
 
+  Seen with it: the window drawn with GL, no virgl error in `qemu.log`. Whether the map moves smoothly was not seen (that guest had no
+  maps); at rest only the clock changes, and a page change takes one or two frames.
+
 ## What it is made of
 
 The Python package `ivxemu`, in `ivx` at `integration/emu/ivxemu/`; run it from `integration/emu`. It moved there on 22 December from `/bigdata/work/ivx-emu/emu/` (local git, no remote, last commit `4881039`). **Change it in `ivx` only.** The old directory stays because the shared instance was started from it, and its `.venv/` (`grpcio grpcio-tools PySide6 kuksa-client pytest`) is the one to use. `ivxemu/vm.py` alone needs no venv.
