@@ -4,7 +4,9 @@ The task: run the IVX image under QEMU on the build machine, reach the guest, re
 
 Read first: `ivx` `integration/emu/ivxemu/README.md` (the panel, the console, the vehicle signals, the factory base, as the Android Emulator's counterparts).
 
-Written by `ivx` from what it ran on the build machine, 21–22 December 2026. Every path is that machine's.
+Written by `ivx` from what it ran on the build machine, 21–22 December 2026. Every path is that machine's: on another machine there is no shared instance and no `/bigdata`; choose folders of its own for `IVXEMU_*` below.
+
+QEMU comes from Ubuntu's archive: `sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils ovmf swtpm` (simulate first: it must remove nothing). `/dev/kvm` must be readable and writable by the user.
 
 ## What it is made of
 

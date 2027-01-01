@@ -31,12 +31,14 @@ Written by `ivx` from what it ran on the build machine and in the hosted runs, 2
 
 ### On the shared build machine
 
-Start a build or a test run only when the 1-minute load (`/proc/loadavg`) is under 25, and stop and say so when it passes 25 between steps. Pin it to the CPUs left after five for the desktop, and bound its jobs:
+Start a build or a test run only when the 1-minute load (`/proc/loadavg`) is under 25, and stop and say so when it passes 25 between steps. Pin it to the CPUs left after five for the desktop, and bound its jobs (the numbers are the 32-thread build machine's; on another machine take its own count from `nproc`, and what its notes say to leave free):
 
     scripts/bazel shutdown      # a new server inherits the taskset; a running one does not
     taskset -c 5-31 scripts/bazel test --lockfile_mode=error --jobs=4 --action_env=CMAKE_BUILD_PARALLEL_LEVEL=4 //...
 
 `qt_build` runs CMake and Ninja inside one action and ignores `--jobs`: `CMAKE_BUILD_PARALLEL_LEVEL` bounds it. Do not start below 30 G free on the disk the output base is on (`~/.cache/bazel` by default), and shut the server down when done.
+
+`scripts/ci host` takes no `--jobs` and ignores `~/.bazelrc`; to bound it, start it with a new server under `taskset`, and under a memory ceiling when the machine is shared: `scripts/bazel shutdown; systemd-run --user --scope -p MemoryMax=26G taskset -c 2-19 nice scripts/ci host`.
 
 `ivx-hmi` takes the IVX-API contract model from `ivx` itself: `bazel_dep(name = "ivx")` with a `git_override` to an `ivx` commit (`e76d60b` on 28 December; the patch `bazel/feature_inputs.patch` of 22 December is gone). A change to the contract profile in `ivx` reaches `ivx-hmi` only when that pin moves.
 

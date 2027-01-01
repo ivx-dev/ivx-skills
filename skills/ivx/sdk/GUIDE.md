@@ -46,8 +46,11 @@ writes that folder into its scripts, so a moved SDK is installed again:
 ## A development machine from zero
 
 - An x86-64 Linux, with room for each SDK. The installer needs `python3`, `xz` and `file`. To pack, you need `rpmbuild`,
-  `rpm2cpio` and `cpio` (Ubuntu's package `rpm`, plus `cpio`), `python3-yaml`, and `mender-artifact` (4.4 was tried; Ubuntu
-  22.04 offers 3.6, which was not). For the sources: `git`, and `gh` for releases.
+  `rpm2cpio` and `cpio` (Ubuntu's package `rpm`, plus `cpio`), `python3-yaml`. `mender-artifact` is the SDK's own, in its host
+  tools (`package.sh` runs it by `in_sdk`): install none from Ubuntu (22.04 has 3.6, 24.04 has 3.9) or from Mender's apt
+  source. For the sources: `git`, and `gh` for releases. For `nina-car`'s tests (`ci/test.sh`): Ubuntu's `webp`
+  (`cwebp`, for a person's small picture) and Go at `core/go.mod`'s version, which Go's own toolchain download fetches
+  (`GOTOOLCHAIN=auto`, the default).
 - Nothing of a car's or a fleet's: no fleet key, no unit pack, no operator certificate, no test account's files
   (`security/GUIDE.md`).
 - Use the SDK from a clean environment, every time. The two ways that were **run**:

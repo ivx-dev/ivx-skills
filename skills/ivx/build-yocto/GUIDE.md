@@ -24,7 +24,11 @@ An x86-64 Ubuntu 22.04 with 28 threads, 31 GB of memory and 500 GB free was used
         xz-utils socat debianutils iputils-ping rpm rpm2cpio build-essential git python3-venv python3-pip python3-pexpect \
         python3-git python3-jinja2 qemu-utils e2fsprogs acl locales
 
-`cmake` and `protoc` must be there too. Look at `apt-get install --simulate` first: it must remove nothing.
+`cmake` and `protoc` must be there too. Look at `apt-get install --simulate` first: it must remove nothing. The same list installs unchanged on Ubuntu 24.04 (1 January 2027).
+
+To run what it builds in the emulator (`emulator/GUIDE.md`), QEMU itself as well; `qemu-utils` alone has no `qemu-system-x86_64`:
+
+    sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils ovmf swtpm
 
 ### 2. The mark that this machine has no keys
 
