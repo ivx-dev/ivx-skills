@@ -8,6 +8,20 @@ Written by `ivx` from what it ran on the build machine, 21–22 December 2026. E
 
 QEMU comes from Ubuntu's archive: `sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils ovmf swtpm mtools qemu-system-modules-opengl` (simulate first: it must remove nothing). A guest with its window (`./demo start` without `--headless`) needs `qemu-system-modules-opengl`: without it QEMU stops with "Display 'egl-headless' is not available". `mtools` (`mcopy`) lays a new guest's unit pack onto its boot partition (`ivxemu/shell.py`); without it `./demo start` fails. `/dev/kvm` must be readable and writable by the user.
 
+**Ubuntu 24.04: a black window.** Its virglrenderer 1.0.0 refuses the guest's GL: `qemu.log` says `vrend_decode_ctx_submit_cmd:
+context error reported 4 "ivx-system-ui" Illegal command buffer`, the guest says `ivx-system-ui: home shown`, and the window stays
+black. It is not the graphics card: the NVIDIA's render node (`egl-headless,rendernode=/dev/dri/renderD129`) gives the same; 22.04's
+0.9.1 draws. Two ways that draw (1 January 2027):
+
+- `./demo start --no-gl --cpus 6`: the processor draws the guest's screen (virtio-vga, as a headless guest), the window reads it as ever.
+- virglrenderer 1.3.0 from its own project, in a folder of yours, for QEMU alone, never into the system. The project publishes no
+  tarball sum: check the tag's commit against the release (`ca50e008863837e094747a69974dde3ae148aeaa`). Needs `meson` (and
+  `libepoxy-dev libdrm-dev libgbm-dev`) from Ubuntu's archive:
+
+      git clone --depth 1 --branch 1.3.0 https://gitlab.freedesktop.org/virgl/virglrenderer.git src && git -C src rev-parse HEAD
+      meson setup build src --prefix=$V --libdir=lib --buildtype=release -Dvenus=false -Dvideo=false -Dtests=false && ninja -C build install
+      LD_LIBRARY_PATH=$V/lib ./demo start ...     # the guest's QEMU alone: check /proc/<qemu>/maps names $V/lib/libvirglrenderer.so.1.11.0
+
 ## What it is made of
 
 The Python package `ivxemu`, in `ivx` at `integration/emu/ivxemu/`; run it from `integration/emu`. It moved there on 22 December from `/bigdata/work/ivx-emu/emu/` (local git, no remote, last commit `4881039`). **Change it in `ivx` only.** The old directory stays because the shared instance was started from it, and its `.venv/` (`grpcio grpcio-tools PySide6 kuksa-client pytest`) is the one to use. `ivxemu/vm.py` alone needs no venv.
