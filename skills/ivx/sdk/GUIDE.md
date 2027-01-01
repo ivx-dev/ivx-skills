@@ -177,6 +177,14 @@ machine and publishes it to its own depot:
   plugin is packed without its rights by mistake (1 January 2027).
 - one library search path is allowed: a RUNPATH of exactly `$ORIGIN`, the plugin's own view folder (a view and its items beside it,
   as the navigation's). Any other RUNPATH, a second entry, `$ORIGIN/..` or an RPATH is refused.
+- the log as the image of that machine has it: for `x86_64`, the emulator alone, the script adds `-DIVX_PLUGIN_LOG=/var/log/ivx` and
+  `-DIVX_PLUGIN_LOG_LIMIT=;max=1M;keep=4` (meta-ivx-emu's `IVX_LOG_FILES` and `IVX_LOG_LIMIT`), so the process logs through Theia to a file;
+  for `aarch64` nothing, as the Pi keeps no log file yet. A `-DIVX_PLUGIN_LOG…` of the caller's wins.
+- a repository with more than one plugin (`ivx-hvac-plugin`: climate and cabin): SOURCE is the plugin's folder in it (`plugins/hvac`);
+  `packaging/`, the `*.scope` check and the commit's time come from the repository's top. The check names the lists it found and those
+  taken, and refuses a list under another plugin's recipe (`…/ivx-plugin-OTHER/…`). The program may have a name of its own (cabin's is
+  `cabin_management` in `libexec/ivx/cabin-management`): every program there must be for the machine, and there must be one.
+- a new rpm tree each time: a failed rpmbuild leaves its BUILDROOT, and the next run packed what was left in it.
 - libraries 0755 as in the image: CMake leaves out their execute bit on a Debian or Ubuntu build machine alone (`/etc/debian_version`,
   `CMAKE_INSTALL_SO_NO_EXE`), so the script sets it off; before, the same plugin had other modes from another machine.
 
