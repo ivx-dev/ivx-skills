@@ -132,10 +132,16 @@ Found while trying (for `ivx-hmi` `market/`, reported):
 ## Running it
 
 - **In an emulator guest, by the update road only**: a package reaches a guest as a car takes it, in a bundle or from the
-  depot, never copied in by hand. A bundle is made and signed by the image's maker alone, from `main`; who runs guest
+  depot, never copied in by hand (but for a tester's own throwaway guest, below). A bundle is made and signed by the image's maker alone, from `main`; who runs guest
   tests, and how, is `workflow/GUIDE.md` and `emulator/GUIDE.md`. Hand over the packages, not a build folder.
 - **Never from a development machine**: signing anything (a package, a bundle); holding the release key, a
   unit pack or an operator certificate; installing in a car or on the bench board; a guest that is not yours.
+- **A tester's own throwaway guest** (one started on the same machine, whose disk is deleted when it ends) is the one place a
+  package may be laid by hand, unsigned, to see a change: never on a unit, a board or another's guest. Copy the rpm in and
+  `rpm -U --oldpackage` it: the image's own package has a Yocto release (`r0.0.g…`) that sorts above the SDK's plain `r0` at the
+  same version, so a plain `rpm -U` calls it older and refuses. `--oldpackage` allows only that step back in version order; the
+  guest's digest check stays (no signature check is switched off). Then `systemctl restart ivx-system-ui`: the System UI reads a
+  plugin's web files when it starts, so the page changes only then. Tried on 1 January 2027: edit to picture in about two minutes.
 
 ## A plugin's own repository, and its release
 
