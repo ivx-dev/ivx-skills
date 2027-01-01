@@ -30,6 +30,26 @@ To run what it builds in the emulator (`emulator/GUIDE.md`), QEMU itself as well
 
     sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils ovmf swtpm
 
+**Ubuntu 24.04: BitBake needs user namespaces**, which 24.04 refuses to every unconfined program
+(`kernel.apparmor_restrict_unprivileged_userns = 1`). Without them it stops before parsing: "User namespaces are not usable by
+BitBake, possibly due to AppArmor." 22.04 has no such restriction. The mend is the owner's decision, made with sudo, never by the
+agent: an AppArmor profile that gives user namespaces to this one BitBake alone, and the system-wide setting stays as it is (do not
+set the sysctl to 0). `$I` written out in full, as AppArmor takes no variables:
+
+    # /etc/apparmor.d/ivx-bitbake
+    abi <abi/4.0>,
+    include <tunables/global>
+
+    profile ivx-bitbake $I/work/*/agl-tree/external/bitbake/bin/bitbake flags=(unconfined) {
+      userns,
+    }
+
+    sudo install -m 0644 ivx-bitbake.apparmor /etc/apparmor.d/ivx-bitbake && sudo apparmor_parser -r /etc/apparmor.d/ivx-bitbake
+
+The way back, when the machine builds no more images: `sudo apparmor_parser -R /etc/apparmor.d/ivx-bitbake && sudo rm
+/etc/apparmor.d/ivx-bitbake`. The profile names the path of the lock's BitBake (`work/LOCK/agl-tree/external/bitbake`): a build from
+another folder is refused again, which is meant (1 January 2027).
+
 ### 2. The mark that this machine has no keys
 
     sudo install -d -m 0755 /etc/ivx && sudo install -m 0644 /dev/null /etc/ivx/keyless
@@ -175,6 +195,7 @@ The image takes Theia's own RPMs unchanged from a folder for one commit (`rpm/`,
 | "When reparsing … the basehash value changed" on the image's tasks | a layer was edited while the build ran | touch no layer that a build reads |
 | a package is "neither a recipe nor a generated package" at the very end | a package list names the recipe | look the name up in `pkgdata` |
 | `do_fetch` fails with `NetworkAccess` | the source is not in `downloads/` | run with `-k` to see all that are missing, then ask the owner for just those |
+| "User namespaces are not usable by BitBake, possibly due to AppArmor" | Ubuntu 24.04 refuses user namespaces | the owner installs the `ivx-bitbake` profile (step 1) |
 | "…/recipe-sysroot/etc/group doesn't exist" | a user without a fixed number | static tables (`USERADD_*_TABLES`) |
 | `[buildpaths]` from `do_package_qa` | something was compiled outside the prefix maps | map it (`DEBUG_PREFIX_MAP`); don't silence the check |
 | a loop that waits for BitBake never ends, or a start says "another build runs" | `pgrep -f` finds the shell that has the pattern in its own command | write `bitbak[e]`, or put the loop in a file |
