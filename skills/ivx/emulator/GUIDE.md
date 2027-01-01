@@ -6,7 +6,7 @@ Read first: `ivx` `integration/emu/ivxemu/README.md` (the panel, the console, th
 
 Written by `ivx` from what it ran on the build machine, 21–22 December 2026. Every path is that machine's: on another machine there is no shared instance and no `/bigdata`; choose folders of its own for `IVXEMU_*` below.
 
-QEMU comes from Ubuntu's archive: `sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils ovmf swtpm` (simulate first: it must remove nothing). `/dev/kvm` must be readable and writable by the user.
+QEMU comes from Ubuntu's archive: `sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils ovmf swtpm mtools` (simulate first: it must remove nothing). `mtools` (`mcopy`) lays a new guest's unit pack onto its boot partition (`ivxemu/shell.py`); without it `./demo start` fails. `/dev/kvm` must be readable and writable by the user.
 
 ## What it is made of
 
