@@ -38,6 +38,8 @@ Start a build or a test run only when the 1-minute load (`/proc/loadavg`) is und
 
 `qt_build` runs CMake and Ninja inside one action and ignores `--jobs`: `CMAKE_BUILD_PARALLEL_LEVEL` bounds it. Do not start below 30 G free on the disk the output base is on (`~/.cache/bazel` by default), and shut the server down when done.
 
+Tests of two workspaces (`ivx-hmi` and a plugin's repository, say) do not run at the same time on one machine: the stand-in audio service and the nodes take TIPC addresses, which are the host's, and `--local_resources=tipc=1` orders tests only inside one Bazel server. The second fails with "another audio service has the plugins' address" (1 January 2027). Builds may overlap; tests one workspace after another.
+
 `scripts/ci host` takes no `--jobs` and ignores `~/.bazelrc`; to bound it, start it with a new server under `taskset`, and under a memory ceiling when the machine is shared: `scripts/bazel shutdown; systemd-run --user --scope -p MemoryMax=26G taskset -c 2-19 nice scripts/ci host`.
 
 `ivx-hmi` takes the IVX-API contract model from `ivx` itself: `bazel_dep(name = "ivx")` with a `git_override` to an `ivx` commit (`e76d60b` on 28 December; the patch `bazel/feature_inputs.patch` of 22 December is gone). A change to the contract profile in `ivx` reaches `ivx-hmi` only when that pin moves.

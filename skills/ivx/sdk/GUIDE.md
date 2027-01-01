@@ -171,6 +171,14 @@ machine and publishes it to its own depot:
   before it is released.
 - no debug information (a program of 16 MB is 0.7 MB without), and no folder's name of the machine that built it (`-ffile-prefix-map`): two builds in
   different folders were the same rpm to the byte. Who needs the debug information builds the commit again with the same SDK.
+- rights on the vehicle: `--scope=FILE` for each list the plugin's system package lays (`/etc/ivx/vehicle/NAME.scope`, not `NAME-set.scope`)
+  makes the package ask for `ivx-plugin-rights(NAME.…)`, the word meta-ivx's `ivx-plugin-interface.bbclass` makes from the same files
+  (navigation 0.4.7: `navigation.78f78eb6967c2320`, as the image's). A repository with a `*.scope` and no `--scope` is refused, so that no
+  plugin is packed without its rights by mistake (1 January 2027).
+- one library search path is allowed: a RUNPATH of exactly `$ORIGIN`, the plugin's own view folder (a view and its items beside it,
+  as the navigation's). Any other RUNPATH, a second entry, `$ORIGIN/..` or an RPATH is refused.
+- libraries 0755 as in the image: CMake leaves out their execute bit on a Debian or Ubuntu build machine alone (`/etc/debian_version`,
+  `CMAKE_INSTALL_SO_NO_EXE`), so the script sets it off; before, the same plugin had other modes from another machine.
 
 **The SDK has to be as young as the car's software.** Theia's node is linked into the plugin: one built with an older SDK runs, but does not know what the
 car's tree file asks of it (Search 0.1.0 took the limits of its log file for a part of the file's name). So a new car software brings a new `ivx-sdk`
