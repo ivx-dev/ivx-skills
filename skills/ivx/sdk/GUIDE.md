@@ -94,6 +94,22 @@ warning; weather in 12 s. The entry point refuses, each with a sentence: a folde
 nothing), `IVX_THEIA` off, and a prefix other than `/usr` (the SDK's toolchain leaves CMake's `/usr/local`, and the
 plugin's tree file would then name `/usr/local/libexec/ivx/NAME/NAME`, where the car's supervisor finds nothing).
 
+**Run (a plugin in its own repository that reads the Databroker), 2 January 2027, `ivx-sdk` tag `lock-84f97ea407af`
+(Pi and emulator; earlier releases stop in gRPC's c-ares config, see below):** such a plugin's own `CMakeLists.txt`
+takes `plugins/common` and `vehicle/link` from an `ivx-hmi` checkout given as `IVX_HMI`. Diagnostics 0.2.4 (`4aec83d`)
+built so in a clean shell, with no other CMake option, protoc and the nanopb generator from the SDK:
+
+    unset LD_LIBRARY_PATH                        # the SDK's script refuses to set up with it set
+    . SDK/environment-setup-aarch64-agl-linux    # or -corei7-64-agl-linux
+    cmake -S ivx-diagnostics-plugin -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DIVX_HMI=$PWD/ivx-hmi \
+        -DCMAKE_INSTALL_PREFIX=/usr              # an empty build folder: an old one keeps the tools it found first
+    ninja -C build -j4
+    DESTDIR=$PWD/stage cmake --install build     # stage/usr/libexec/ivx/diagnostics/{diagnostics,standard.json}
+
+With a release before `lock-84f97ea407af`, `find_package(gRPC)` stops: CMake made `/` a search prefix from `PATH`
+and looked for c-ares' headers in `sysroot/include`. Use the newer release; do not set `CMAKE_PREFIX_PATH=/usr` to get
+round it, which takes `protoc` and `protoc-gen-nanopb` from the build machine and gives headers that do not compile.
+
 ## Checking what was built (run)
 
     grep '^Qt6_DIR:' BUILD/CMakeCache.txt     # …/sysroots/corei7-64-agl-linux/usr/lib/cmake/Qt6 (aarch64-agl-linux for pi4): the TARGET's, under usr/lib
